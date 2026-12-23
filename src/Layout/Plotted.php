@@ -11,6 +11,9 @@ use Phinor\Chart\Series\BandSeries;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\CategorySeries;
 use Phinor\Chart\Series\NamedSeries;
+use Phinor\Chart\Series\ScatterSeries;
+use Phinor\Chart\Series\VariableBar;
+use Phinor\Chart\Series\VariableBarSeries;
 
 /**
  * A series with its colour settled and its stacking worked out.
@@ -24,7 +27,7 @@ final readonly class Plotted
      * @param list<float|null> $base     Where the mark starts in each category.
      * @param list<float|null> $top      Where the mark ends, which is the value itself unless the series is stacked.
      */
-    private function __construct (public CategorySeries $series, public string $colour, public bool $repeated, public array $base, public array $top) {}
+    private function __construct (public CategorySeries|ScatterSeries $series, public string $colour, public bool $repeated, public array $base, public array $top) {}
 
     /**
      * @return list<self>
@@ -39,6 +42,11 @@ final readonly class Plotted
             if ($series instanceof BandSeries)
             {
                 $out [] = new self ($series, $series->colour, false, self::floats ($series->lower), self::floats ($series->upper));
+            }
+            elseif ($series instanceof ScatterSeries)
+            {
+                $out [] = new self ($series, $series->colour ?? Palette::series ($named), $series->colour === null && $named >= count (Palette::SERIES), [], []);
+                $named++;
             }
             elseif ($series instanceof NamedSeries)
             {
@@ -70,6 +78,15 @@ final readonly class Plotted
     public static function range (Chart $chart, array $plotted): array
     {
         $values = array_map (static fn ($line): float => $line->value, $chart->references);
+        foreach ($chart->series as $series)
+        {
+            array_push ($values, ...match (true)
+            {
+                $series instanceof VariableBarSeries => array_map (static fn (VariableBar $bar): float => $bar->value, $series->bars ()),
+                $series instanceof ScatterSeries     => array_column ($series->points, 'y'),
+                default                              => [],
+            });
+        }
         foreach ($plotted as $one)
         {
             foreach ($one->top as $index => $top)

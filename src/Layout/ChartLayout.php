@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phinor\Chart\Layout;
 
+use DateTimeInterface;
 use Phinor\Chart\Axis\CategoryAxis;
 use Phinor\Chart\Axis\DateAxis;
 use Phinor\Chart\Axis\ValueAxis;
@@ -19,6 +20,9 @@ use Phinor\Chart\Drawing\Text;
 use Phinor\Chart\Palette;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\CategorySeries;
+use Phinor\Chart\Series\ScatterSeries;
+use Phinor\Chart\Series\Series;
+use Phinor\Chart\Series\VariableBarSeries;
 use Phinor\Chart\Size;
 use Phinor\Chart\Tooltip;
 
@@ -49,7 +53,12 @@ final class ChartLayout
 
     public static function draw (Chart $chart, Size $size, bool $compact = false): Drawing
     {
-        return self::drawCategories ($chart, $size, $compact);
+        return match (true)
+        {
+            array_any ($chart->series, static fn (Series $one): bool => $one instanceof VariableBarSeries)                                  => self::drawVariableBars ($chart, $size, $compact),
+            $chart->x instanceof ValueAxis || array_any ($chart->series, static fn (Series $one): bool => $one instanceof ScatterSeries) => self::drawScatter ($chart, $size, $compact),
+            default                                                                                                                       => self::drawCategories ($chart->sorted (), $size, $compact),
+        };
     }
 
     private static function drawCategories (Chart $chart, Size $size, bool $compact): Drawing
@@ -60,36 +69,35 @@ final class ChartLayout
         $ticks   = Ticks::for ($chart->y, ...Plotted::range ($chart, $plotted));
         $left    = self::leftMargin ($chart->y, $ticks);
         $right   = max ($left + 1, $size->width - $names->rightMargin ());
-        $bars    = array_any ($chart->series, static fn ($series): bool => $series instanceof BarSeries);
+        $bars    = array_any ($chart->series, static fn (Series $series): bool => $series instanceof BarSeries);
 
-        [$x, $slot] = self::positions (count ($labels), $left, $right, $bars);
-        $categories = CategoryLabels::place ($labels, $x, $slot, $size->width, $size->height / 3);
-        $title      = $chart->x === null ? '' : $chart->x->title;
-        $below      = $categories->height + ($title === '' ? 0 : self::TITLE_ROOM) + 14;
-        $keyLeft    = $compact ? self::COMPACT_KEY_LEFT : $left;
-        $below     += $names->keyHeight ($keyLeft);
-        if ($compact)
+        if ($chart->x instanceof DateAxis)
         {
-            $size = new Size ($size->width, max ($size->height, self::TOP + $size->height * self::COMPACT_PLOT + $below));
+            [$x, $slot] = self::datePositions ($chart->x->dates, $left, $right, $bars);
+            $categories = CategoryLabels::thin ($labels, $x, $size->width);
         }
-        $bottom     = max (self::TOP + 1, $size->height - $below);
-        $frame      = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, $x, $slot);
-
+        else
+        {
+            [$x, $slot] = self::positions (count ($labels), $left, $right, $bars);
+            $categories = CategoryLabels::place ($labels, $x, $slot, $size->width, $size->height / 3);
+        }
+        $title                 = $chart->x === null ? '' : $chart->x->title;
+        [$size, $bottom, $key] = self::rows ($size, $compact, $names, $left, $categories->height + ($title === '' ? 0 : self::TITLE_ROOM) + 14);
+        $frame                 = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, $x, $slot);
 
         // A chart of bars alone puts the tooltips on the bars. Any other chart puts them on areas over each category.
         $areas  = $chart->tooltip === Tooltip::WholeCategory || !array_all ($plotted, static fn (Plotted $one): bool => $one->series instanceof BarSeries);
-
         $shapes = [
             ...AreaPlotter::shapes ($plotted, $frame),
             ...self::valueAxis ($chart->y, $frame),
             ...$categories->shapes ($bottom),
-            ...self::categoryTitle ($title, $frame, $bottom + $categories->height + 17),
+            ...self::acrossTitle ($title, $frame, $bottom + $categories->height + 17),
             ...BarPlotter::shapes ($chart, $labels, $plotted, $frame, !$areas),
             ...self::references ($chart, $frame),
             ...BarPlotter::values ($chart, $plotted, $frame),
             ...LinePlotter::shapes ($plotted, $frame),
             ...$names->besidePlot ($frame),
-            ...$names->key ($keyLeft, $size->height - $names->keyHeight ($keyLeft)),
+            ...$key,
         ];
         if ($areas)
         {
@@ -97,6 +105,72 @@ final class ChartLayout
         }
 
         return new Drawing ($size, $frame->plot, $shapes, $chart->title, $chart->tooltip);
+    }
+
+    private static function drawVariableBars (Chart $chart, Size $size, bool $compact): Drawing
+    {
+        $names  = new SeriesNames ($chart, [], $size, $compact);
+        $ticks  = Ticks::for ($chart->y, ...Plotted::range ($chart, []));
+        $left   = self::leftMargin ($chart->y, $ticks);
+        $right  = max ($left + 1, $size->width - $names->rightMargin ());
+        $bars   = VariableBarPlotter::place ($chart, $left, $right, $size->width);
+        $bottom = max (self::TOP + 1, $size->height - $bars->height);
+        $frame  = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, [], $right - $left);
+
+        return new Drawing ($size, $frame->plot, [
+            ...self::valueAxis ($chart->y, $frame),
+            ...$bars->shapes ($chart, $frame),
+            ...self::references ($chart, $frame),
+            ...$bars->values ($chart, $frame),
+            ...$names->besidePlot ($frame),
+        ], $chart->title, $chart->tooltip);
+    }
+
+    private static function drawScatter (Chart $chart, Size $size, bool $compact): Drawing
+    {
+        $across  = $chart->x instanceof ValueAxis ? $chart->x : new ValueAxis ();
+        $plotted = Plotted::all ($chart);
+        $names   = new SeriesNames ($chart, $plotted, $size, $compact);
+        $ticks   = Ticks::for ($chart->y, ...Plotted::range ($chart, $plotted));
+        $points  = array_merge (...array_map (static fn (Series $one): array => $one instanceof ScatterSeries ? array_column ($one->points, 'x') : [], $chart->series));
+        $columns = Ticks::for ($across, $points === [] ? 0.0 : min ($points), $points === [] ? 0.0 : max ($points));
+        $left    = self::leftMargin ($chart->y, $ticks);
+        $texts   = self::tickTexts ($across, $columns);
+        $right   = max ($left + 1, $size->width - max ($names->rightMargin (), TextMeasure::width ($texts [count ($texts) - 1], self::TICK_SIZE) / 2 + 4));
+        $scale   = new LinearScale ($columns [0], $columns [count ($columns) - 1], $left, $right);
+        $x       = array_map ($scale->at (...), $columns);
+        $labels  = CategoryLabels::thin ($texts, $x, $size->width);
+
+        [$size, $bottom, $key] = self::rows ($size, $compact, $names, $left, $labels->height + ($across->title === '' ? 0 : self::TITLE_ROOM) + 14);
+        $frame                 = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, $x, $right - $left);
+
+        return new Drawing ($size, $frame->plot, [
+            ...array_map (static fn (float $at, float $tick): Line => self::gridLine (new Point ($at, self::TOP), new Point ($at, $bottom), $tick), $x, $columns),
+            ...self::valueAxis ($chart->y, $frame),
+            ...$labels->shapes ($bottom),
+            ...self::acrossTitle ($across->title, $frame, $bottom + $labels->height + 17),
+            ...self::references ($chart, $frame),
+            ...$names->besidePlot ($frame),
+            ...$key,
+            ...ScatterPlotter::shapes ($chart, $across, $plotted, $frame, $scale),
+        ], $chart->title, $chart->tooltip);
+    }
+
+    /**
+     * Divides the height between the plot, what stands under it and the key.
+     *
+     * @return array{Size, float, list<Shape>} The size of the picture, the bottom of the plot and the key.
+     */
+    private static function rows (Size $size, bool $compact, SeriesNames $names, float $left, float $below): array
+    {
+        $keyLeft   = $compact ? self::COMPACT_KEY_LEFT : $left;
+        $keyHeight = $names->keyHeight ($keyLeft);
+        if ($compact)
+        {
+            $size = new Size ($size->width, max ($size->height, self::TOP + $size->height * self::COMPACT_PLOT + $below + $keyHeight));
+        }
+
+        return [$size, max (self::TOP + 1, $size->height - $below - $keyHeight), $names->key ($keyLeft, $size->height - $keyHeight)];
     }
 
     /**
@@ -114,7 +188,7 @@ final class ChartLayout
         }
 
         // Without categories, the values are numbered.
-        $count = max ([0, ...array_map (static fn ($series): int => $series instanceof CategorySeries ? $series->length () : 0, $chart->series)]);
+        $count = max ([0, ...array_map (static fn (Series $series): int => $series instanceof CategorySeries ? $series->length () : 0, $chart->series)]);
 
         return $count === 0
                ? []
@@ -140,6 +214,35 @@ final class ChartLayout
         $slot = ($right - $left - 2 * self::INSET) / ($count - 1);
 
         return [array_map (static fn (int $index): float => $left + self::INSET + $index * $slot, range (0, $count - 1)), $slot];
+    }
+
+    /**
+     * Places dates, which are in order, by the time between them.
+     *
+     * @param list<DateTimeInterface> $dates
+     *
+     * @return array{list<float>, float}
+     */
+    private static function datePositions (array $dates, float $left, float $right, bool $bars): array
+    {
+        $times = array_map (static fn (DateTimeInterface $date): int => $date->getTimestamp (), $dates);
+        $width = $right - $left;
+        $whole = $times === [] ? 0 : $times [count ($times) - 1] - $times [0];
+        if ($times === [] || $whole === 0)
+        {
+            return [array_fill (0, count ($times), ($left + $right) / 2), $width];
+        }
+
+        // The two closest dates decide how wide bars can be.
+        $gaps  = array_filter (array_map (static fn (int $from, int $to): int => $to - $from, array_slice ($times, 0, -1), array_slice ($times, 1)));
+        $share = min ([$whole, ...$gaps]) / $whole;
+        $slot  = $bars
+                 ? $share * $width / (1 + $share)
+                 : $share * ($width - 2 * self::INSET);
+        $inset = $bars ? $slot / 2 : self::INSET;
+        $scale = new LinearScale ($times [0], $times [count ($times) - 1], $left + $inset, $right - $inset);
+
+        return [array_map (static fn (int $time): float => $scale->at ($time), $times), $slot];
     }
 
     /**
@@ -176,8 +279,7 @@ final class ChartLayout
         foreach (self::tickTexts ($axis, $frame->ticks) as $index => $text)
         {
             $y      = $frame->y ($frame->ticks [$index]);
-            $base   = $frame->ticks [$index] === 0.0;
-            $out [] = new Line (new Point ($plot->left, $y), new Point ($plot->right, $y), new Stroke ($base ? Palette::BASELINE : Palette::GRID), $base ? 'baseline' : 'grid');
+            $out [] = self::gridLine (new Point ($plot->left, $y), new Point ($plot->right, $y), $frame->ticks [$index]);
             $out [] = new Text (new Point ($plot->left - 8, $y + 4), $text, self::TICK_SIZE, Palette::MUTED, Anchor::End, class: 'tick');
         }
         if ($axis->title !== '')
@@ -190,9 +292,19 @@ final class ChartLayout
     }
 
     /**
+     * The line at a tick, which is darker at 0.
+     */
+    private static function gridLine (Point $from, Point $to, float $tick): Line
+    {
+        return $tick == 0
+               ? new Line ($from, $to, new Stroke (Palette::BASELINE), 'baseline')
+               : new Line ($from, $to, new Stroke (Palette::GRID), 'grid');
+    }
+
+    /**
      * @return list<Text>
      */
-    private static function categoryTitle (string $title, Frame $frame, float $y): array
+    private static function acrossTitle (string $title, Frame $frame, float $y): array
     {
         return $title === ''
                ? []

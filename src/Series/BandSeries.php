@@ -43,4 +43,13 @@ final readonly class BandSeries implements CategorySeries
 
         return true;
     }
+
+    public function reorder (array $order): static
+    {
+        return new self (
+            array_map (fn (int $from): float|int|null => $this->lower [$from], $order),
+            array_map (fn (int $from): float|int|null => $this->upper [$from], $order),
+            $this->colour,
+        );
+    }
 }

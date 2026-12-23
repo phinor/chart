@@ -26,4 +26,9 @@ final readonly class LineSeries implements NamedSeries
         Check::finite ($values);
         Check::colour ($colour);
     }
+
+    public function reorder (array $order): static
+    {
+        return new self ($this->name, array_map (fn (int $from): float|int|null => $this->values [$from], $order), $this->colour, $this->style, $this->markers, $this->emphasis);
+    }
 }

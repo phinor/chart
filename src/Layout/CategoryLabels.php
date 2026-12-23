@@ -26,6 +26,11 @@ final readonly class CategoryLabels
     private const float UPRIGHT_ROOM = 13;
 
     /**
+     * The least distance between labels that are not evenly spaced.
+     */
+    private const float BETWEEN = 10;
+
+    /**
      * @param array<int, list<string>> $lines The lines of each label, keyed by category.
      * @param list<float>              $x
      */
@@ -72,6 +77,38 @@ final readonly class CategoryLabels
         }
 
         return new self ($lines, $x, true, $tall + 8);
+    }
+
+    /**
+     * Labels at uneven distances, on one line. A label that would touch the one before it is left out, but the last one stays.
+     *
+     * @param list<string> $labels
+     * @param list<float>  $x
+     */
+    public static function thin (array $labels, array $x, float $pictureWidth): self
+    {
+        $lines = [];
+        $kept  = [];
+        foreach ($labels as $index => $label)
+        {
+            $text       = TextMeasure::fit ($label, self::SIZE, $pictureWidth / 2);
+            $half       = TextMeasure::width ($text, self::SIZE) / 2;
+            $x [$index] = max ($half + 2, min ($pictureWidth - $half - 2, $x [$index]));
+            if ($index === count ($labels) - 1)
+            {
+                while ($kept !== [] && $x [$index] - $half < $kept [count ($kept) - 1] ['end'] + self::BETWEEN)
+                {
+                    unset ($lines [array_pop ($kept) ['index']]);
+                }
+            }
+            if ($text !== '' && ($kept === [] || $x [$index] - $half >= $kept [count ($kept) - 1] ['end'] + self::BETWEEN))
+            {
+                $lines [$index] = [$text];
+                $kept []        = ['index' => $index, 'end' => $x [$index] + $half];
+            }
+        }
+
+        return new self ($lines, array_values ($x), false, 6 + self::LINE);
     }
 
     /**

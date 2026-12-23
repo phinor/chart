@@ -30,4 +30,15 @@ final readonly class BarSeries implements NamedSeries
             throw new InvalidArgumentException ('Bar colours need one colour for each bar.');
         }
     }
+
+    public function reorder (array $order): static
+    {
+        return new self (
+            $this->name,
+            array_map (fn (int $from): float|int|null => $this->values [$from], $order),
+            $this->colour,
+            $this->stacked,
+            $this->colours === [] ? [] : array_map (fn (int $from): string => $this->colours [$from], $order),
+        );
+    }
 }

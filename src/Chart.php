@@ -105,6 +105,28 @@ final readonly class Chart
     }
 
     /**
+     * The chart with its dates, and the values that belong to them, in order of time.
+     *
+     * @internal
+     */
+    public function sorted (): self
+    {
+        if (!$this->x instanceof DateAxis)
+        {
+            return $this;
+        }
+
+        $dates = $this->x->dates;
+        $order = array_keys ($dates);
+        usort ($order, static fn (int $a, int $b): int => $dates [$a] <=> $dates [$b]);
+
+        return $this->with (
+            new DateAxis (array_map (static fn (int $from): DateTimeInterface => $dates [$from], $order), $this->x->label, $this->x->title),
+            array_map (static fn (Series $one): Series => $one instanceof CategorySeries ? $one->reorder ($order) : $one, $this->series),
+        );
+    }
+
+    /**
      * @param list<Series>|null        $series
      * @param list<ReferenceLine>|null $references
      */

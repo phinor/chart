@@ -10,4 +10,11 @@ namespace Phinor\Chart\Series;
 interface CategorySeries extends Series
 {
     public function length (): int;
+
+    /**
+     * The same series with its categories in another order.
+     *
+     * @param list<int> $order For each new place, the old place of its value.
+     */
+    public function reorder (array $order): static;
 }

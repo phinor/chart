@@ -17,6 +17,7 @@ use Phinor\Chart\Palette;
 use Phinor\Chart\Series\LineSeries;
 use Phinor\Chart\Series\LineStyle;
 use Phinor\Chart\Series\NamedSeries;
+use Phinor\Chart\Series\ScatterSeries;
 use Phinor\Chart\SeriesLabels;
 use Phinor\Chart\Size;
 
@@ -148,6 +149,10 @@ final readonly class SeriesNames
      */
     private static function keyMark (Plotted $one, float $x, float $y): array
     {
+        if ($one->series instanceof ScatterSeries && !$one->repeated)
+        {
+            return [new Circle (new Point ($x + 9, $y), 4, $one->colour, class: 'key-mark')];
+        }
         if (!$one->series instanceof LineSeries)
         {
             return [new Rect ($x + 4, $y - 5, 10, 10, $one->colour, class: 'key-mark')];
@@ -195,6 +200,10 @@ final readonly class SeriesNames
         $items  = [];
         foreach ($this->plotted as $one)
         {
+            if ($one->series instanceof ScatterSeries)
+            {
+                $items [] = ['text' => $one->series->name, 'plotted' => $one];
+            }
             if (!$one->series instanceof NamedSeries || (!$values && $hidden ($one)))
             {
                 continue;
