@@ -63,8 +63,9 @@ final class HoverAreas
      */
     private static function rows (Chart $chart, array $group, array $plotted, Frame $frame): array
     {
-        $rows = [];
-        foreach ($plotted as $one)
+        $rows    = [];
+        $columns = BarPlotter::columns ($plotted, $frame);
+        foreach ($plotted as $key => $one)
         {
             $series = $one->series;
             if (!$series instanceof NamedSeries)
@@ -77,7 +78,8 @@ final class HoverAreas
                 $value = $series->values [$index];
                 if ($value !== null)
                 {
-                    $rows [] = [$value, new HoverRow ($series->name, $chart->y->format ((float) $value), $one->colour, new Point ($frame->x [$index], $frame->y ((float) $one->top [$index])))];
+                    $at      = new Point ($frame->x [$index] + ($columns [$key] ['offset'] ?? 0), $frame->y ((float) $one->top [$index]));
+                    $rows [] = [$value, new HoverRow ($series->name, $chart->y->format ((float) $value), BarPlotter::colour ($one, $index), $at)];
                 }
             }
         }

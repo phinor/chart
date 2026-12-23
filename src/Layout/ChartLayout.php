@@ -75,16 +75,23 @@ final class ChartLayout
         $bottom     = max (self::TOP + 1, $size->height - $below);
         $frame      = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, $x, $slot);
 
+
+        // A chart of bars alone puts the tooltips on the bars. Any other chart puts them on areas over each category.
+        $areas  = $chart->tooltip === Tooltip::WholeCategory || !array_all ($plotted, static fn (Plotted $one): bool => $one->series instanceof BarSeries);
+
         $shapes = [
+            ...AreaPlotter::shapes ($plotted, $frame),
             ...self::valueAxis ($chart->y, $frame),
             ...$categories->shapes ($bottom),
-            ...self::categoryTitle ($title, $frame, $bottom + $categories->height + 14),
+            ...self::categoryTitle ($title, $frame, $bottom + $categories->height + 17),
+            ...BarPlotter::shapes ($chart, $labels, $plotted, $frame, !$areas),
             ...self::references ($chart, $frame),
+            ...BarPlotter::values ($chart, $plotted, $frame),
             ...LinePlotter::shapes ($plotted, $frame),
             ...$names->besidePlot ($frame),
             ...$names->key ($keyLeft, $size->height - $names->keyHeight ($keyLeft)),
         ];
-        if (!$bars || $chart->tooltip === Tooltip::WholeCategory)
+        if ($areas)
         {
             array_push ($shapes, ...HoverAreas::shapes ($chart, $labels, $plotted, $frame));
         }

@@ -53,6 +53,38 @@ final class Palette
             }
         }
 
-        return null;
+        $index = array_search ($hex, array_map (self::soft (...), self::SERIES), true);
+
+        return $index === false
+               ? null
+               : 'series-' . ($index + 1) . '-soft';
+    }
+
+    /**
+     * A quarter of the colour over the surface, for areas that lie behind other marks.
+     */
+    public static function soft (string $hex): string
+    {
+        return '#' . implode ('', array_map (static fn (int $part): string => sprintf ('%02x', (int) round (255 - (255 - $part) / 4)), self::parts ($hex)));
+    }
+
+    /**
+     * The text colour that reads best on a fill.
+     */
+    public static function on (string $fill): string
+    {
+        [$red, $green, $blue] = self::parts ($fill);
+
+        return 0.299 * $red + 0.587 * $green + 0.114 * $blue > 150
+               ? self::INK
+               : self::SURFACE;
+    }
+
+    /**
+     * @return array{int, int, int} Red, green and blue, from 0 to 255.
+     */
+    public static function parts (string $hex): array
+    {
+        return [(int) hexdec (substr ($hex, 1, 2)), (int) hexdec (substr ($hex, 3, 2)), (int) hexdec (substr ($hex, 5, 2))];
     }
 }
