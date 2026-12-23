@@ -23,6 +23,7 @@ final readonly class LineSeries implements NamedSeries
         public bool      $emphasis = false,
     )
     {
+        Check::list ($values);
         Check::finite ($values);
         Check::colour ($colour);
     }

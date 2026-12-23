@@ -16,31 +16,58 @@ final class Ticks
     private const int INTERVALS = 5;
 
     /**
+     * The most ticks a chart gets when a value lies beyond the ticks its axis was given.
+     */
+    private const int MOST = 12;
+
+    /**
+     * Ticks that cover the limits of the axis and all of the data.
+     *
+     * @param float|null $low  The lowest value, or null when there is no data.
+     * @param float|null $high The highest value.
+     *
      * @return non-empty-list<float>
      */
-    public static function for (ValueAxis $axis, float $low, float $high): array
+    public static function for (ValueAxis $axis, ?float $low = null, ?float $high = null): array
     {
         if ($axis->ticks !== null)
         {
-            $from = (float) $axis->ticks [0];
-            $step = (float) $axis->ticks [1] - $from;
-            $to   = (float) $axis->ticks [count ($axis->ticks) - 1];
-        }
-        else
-        {
-            $low  = $axis->min ?? min (0.0, $low);
-            $high = max ($axis->max ?? max (0.0, $high), $low);
-            if ($low === $high)
+            $from  = (float) $axis->ticks [0];
+            $to    = (float) $axis->ticks [count ($axis->ticks) - 1];
+            $step  = (float) $axis->ticks [1] - $from;
+            $low   = min ($from, $low ?? $from);
+            $high  = max ($to, $high ?? $to);
+            if (($high - $low) / $step <= max (self::MOST, count ($axis->ticks)))
             {
-                return [$low, $low + 1.0];
+                return self::between ($from, $to, $step, $low, $high);
             }
 
             $step = self::step ($high - $low, $axis->whole);
-            $from = $axis->min ?? floor (round ($low / $step, 6)) * $step;
-            $to   = $high;
+            $from = floor (round ($low / $step, 6)) * $step;
+
+            return self::between ($from, $high, $step, $low, $high);
         }
 
-        return self::between ($from, $to, $step, $low, $high);
+        $low  = min ($axis->min ?? min (0.0, $axis->max ?? 0.0), $low ?? INF);
+        $high = max ($axis->max ?? max (0.0, $low), $high ?? -INF);
+        if ($low >= $high)
+        {
+            return [$low, $low + 1.0];
+        }
+
+        $step = self::step ($high - $low, $axis->whole);
+
+        return self::between ($axis->min ?? floor (round ($low / $step, 6)) * $step, $high, $step, $low, $high);
+    }
+
+    /**
+     * The decimals that tell neighbouring ticks apart.
+     *
+     * @param non-empty-list<float> $ticks
+     */
+    public static function decimals (array $ticks): int
+    {
+        return max (2, (int) ceil (round (-log10 (($ticks [1] ?? $ticks [0] + 1) - $ticks [0]), 6)));
     }
 
     /**

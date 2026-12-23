@@ -58,7 +58,7 @@ final readonly class SeriesNames
     /**
      * @param list<Plotted> $plotted
      */
-    public function __construct (private Chart $chart, private array $plotted, private Size $size, bool $compact)
+    public function __construct (private Chart $chart, private array $plotted, private Size $size, private bool $compact)
     {
         $this->atEnds = $chart->labels === SeriesLabels::AtLineEnds && !$compact;
         $this->inKey  = $chart->labels === SeriesLabels::Key || ($chart->labels === SeriesLabels::AtLineEnds && $compact);
@@ -109,7 +109,8 @@ final readonly class SeriesNames
                 );
             }
             $name   = TextMeasure::fit ($entry ['name'], self::SIZE, $room - TextMeasure::width ($entry ['value'], self::SIZE, $entry ['bold']), $entry ['bold']);
-            $out [] = new Text (new Point ($left, $row + 4), $name . $entry ['value'], self::SIZE, $entry ['colour'], bold: $entry ['bold'], class: $entry ['class']);
+            $text   = new Text (new Point ($left, $row + 4), $name . $entry ['value'], self::SIZE, $entry ['colour'], bold: $entry ['bold'], class: $entry ['class']);
+            array_push ($out, $text, ...FullText::area ($text, $entry ['name'] . $entry ['value']));
         }
 
         return $out;
@@ -138,7 +139,8 @@ final readonly class SeriesNames
             $x = $left + ($index % $columns) * $width;
             $y = $top + 14 + intdiv ($index, $columns) * self::KEY_ROW;
             array_push ($out, ...self::keyMark ($one, $x, $y - 4));
-            $out [] = new Text (new Point ($x + self::KEY_TEXT, $y), TextMeasure::fit ($text, self::SIZE, $width - self::KEY_TEXT - 4), self::SIZE, Palette::INK, class: 'key');
+            $shown = new Text (new Point ($x + self::KEY_TEXT, $y), TextMeasure::fit ($text, self::SIZE, $width - self::KEY_TEXT - 4), self::SIZE, Palette::INK, class: 'key');
+            array_push ($out, $shown, ...FullText::area ($shown, $text));
         }
 
         return $out;
@@ -178,9 +180,13 @@ final readonly class SeriesNames
      */
     private function keyColumns (float $left): int
     {
-        $widest = max ([1.0, ...array_map (static fn (array $item): float => TextMeasure::width ($item ['text'], self::SIZE), $this->keyItems ())]);
+        $items  = $this->keyItems ();
+        $widest = max ([1.0, ...array_map (static fn (array $item): float => TextMeasure::width ($item ['text'], self::SIZE), $items)]);
 
-        return max (1, (int) floor (($this->size->width - $left - 8) / ($widest + self::KEY_TEXT + self::KEY_GAP)));
+        // A narrow picture grows with its key. A wide one keeps its height, so long names are shortened to make columns.
+        $least = $this->compact ? 1 : max (1, min (count ($items), $this->size->width >= 500 ? 3 : 2));
+
+        return max ($least, (int) floor (($this->size->width - $left - 8) / ($widest + self::KEY_TEXT + self::KEY_GAP)));
     }
 
     /**

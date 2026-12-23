@@ -35,7 +35,9 @@ it ('formats values', function (): void
         ->and (new ValueAxis ()->format (3.456))->toBe ('3.46')
         ->and (new ValueAxis ()->format (0.5))->toBe ('0.5')
         ->and (new ValueAxis ()->format (100.0))->toBe ('100')
-        ->and (new ValueAxis ()->format (-0.001))->toBe ('0');
+        ->and (new ValueAxis ()->format (-0.001))->toBe ('-0.001')
+        ->and (new ValueAxis ()->format (-0.001, 2))->toBe ('0')
+        ->and (new ValueAxis ()->format (-1e-17))->toBe ('0');
 });
 
 it ('knows an empty chart', function (): void

@@ -194,9 +194,23 @@ final readonly class Chart
         };
         foreach ($this->series as $series)
         {
-            if ($count !== null && $series instanceof CategorySeries && $series->length () !== $count)
+            $fits = match (true)
             {
-                throw new InvalidArgumentException ("A series has {$series->length ()} values for $count categories.");
+                $series instanceof VariableBarSeries => $this->x === null,
+                $series instanceof ScatterSeries     => $this->x === null || $this->x instanceof ValueAxis,
+                default                              => !$this->x instanceof ValueAxis,
+            };
+            if (!$fits)
+            {
+                throw new InvalidArgumentException ('Scatter points need an x axis of values, variable-width bars need none, and other series need categories or dates.');
+            }
+            if ($series instanceof CategorySeries)
+            {
+                $count ??= $series->length ();
+                if ($series->length () !== $count)
+                {
+                    throw new InvalidArgumentException ("A series has {$series->length ()} values where $count are needed.");
+                }
             }
         }
     }

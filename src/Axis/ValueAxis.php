@@ -46,17 +46,21 @@ final readonly class ValueAxis
         return new self (0, 100, $title, '%', [0, 20, 40, 60, 80, 100]);
     }
 
-    public function format (float $value): string
+    public function format (float $value, ?int $decimals = null): string
     {
-        return $this->number ($value) . $this->unit;
+        return $this->number ($value, $decimals) . $this->unit;
     }
 
     /**
      * The value without its unit.
+     *
+     * @param int|null $decimals The most decimals. Null gives two, or more when the first two digits of a small value need them.
      */
-    public function number (float $value): string
+    public function number (float $value, ?int $decimals = null): string
     {
-        $text = rtrim (rtrim (number_format ($value, 2, '.', ''), '0'), '.');
+        $decimals ??= $value == 0 ? 2 : max (2, min (12, 1 - (int) floor (log10 (abs ($value)))));
+        $text       = number_format ($value, $decimals, '.', '');
+        $text       = str_contains ($text, '.') ? rtrim (rtrim ($text, '0'), '.') : $text;
 
         return $text === '-0'
                ? '0'

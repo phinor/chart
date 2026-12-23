@@ -29,6 +29,8 @@ export function installChartTooltips(root = document) {
         document.body.append(box);
         document.addEventListener('pointerdown', closeOutside);
         document.addEventListener('keydown', closeOnEscape);
+        // The box is fixed to the window, so it would stay behind when its chart moves.
+        document.addEventListener('scroll', close, { capture: true, passive: true });
     }
     for (const [svg, remove] of charts) {
         if (!svg.isConnected) {
@@ -57,6 +59,7 @@ function removeAll() {
     charts.clear();
     document.removeEventListener('pointerdown', closeOutside);
     document.removeEventListener('keydown', closeOnEscape);
+    document.removeEventListener('scroll', close, { capture: true });
     box.remove();
     box = null;
 }
@@ -92,6 +95,7 @@ function install(svg) {
     svg.addEventListener('pointermove', point);
     svg.addEventListener('pointerdown', point);
     svg.addEventListener('pointerleave', leave);
+    svg.addEventListener('pointercancel', close);
     svg.addEventListener('keydown', key);
     svg.addEventListener('blur', blur);
 
@@ -100,6 +104,7 @@ function install(svg) {
         svg.removeEventListener('pointermove', point);
         svg.removeEventListener('pointerdown', point);
         svg.removeEventListener('pointerleave', leave);
+        svg.removeEventListener('pointercancel', close);
         svg.removeEventListener('keydown', key);
         svg.removeEventListener('blur', blur);
         titles.forEach(restore => restore());
@@ -156,7 +161,8 @@ function nearest(rows, at) {
 /** Moves to the next or previous shape. A keyboard has no pointer to be near, so every row shows. */
 function step(svg, event) {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!direction) {
+    // With a modifier, the arrow keys belong to the browser: Alt+Left goes back.
+    if (!direction || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
     }
 

@@ -44,6 +44,11 @@ final class ChartLayout
      */
     private const float INSET = 20;
 
+    /**
+     * The least room for the bars of one date, so that they can be seen when two dates are close on a long axis.
+     */
+    private const float LEAST_SLOT = 6;
+
     private const float COMPACT_KEY_LEFT = 8;
 
     /**
@@ -133,7 +138,7 @@ final class ChartLayout
         $names   = new SeriesNames ($chart, $plotted, $size, $compact);
         $ticks   = Ticks::for ($chart->y, ...Plotted::range ($chart, $plotted));
         $points  = array_merge (...array_map (static fn (Series $one): array => $one instanceof ScatterSeries ? array_column ($one->points, 'x') : [], $chart->series));
-        $columns = Ticks::for ($across, $points === [] ? 0.0 : min ($points), $points === [] ? 0.0 : max ($points));
+        $columns = Ticks::for ($across, ...($points === [] ? [] : [min ($points), max ($points)]));
         $left    = self::leftMargin ($chart->y, $ticks);
         $texts   = self::tickTexts ($across, $columns);
         $right   = max ($left + 1, $size->width - max ($names->rightMargin (), TextMeasure::width ($texts [count ($texts) - 1], self::TICK_SIZE) / 2 + 4));
@@ -225,7 +230,8 @@ final class ChartLayout
      */
     private static function datePositions (array $dates, float $left, float $right, bool $bars): array
     {
-        $times = array_map (static fn (DateTimeInterface $date): int => $date->getTimestamp (), $dates);
+        // Bars stand on days, because minutes between them would leave them no width.
+        $times = array_map (static fn (DateTimeInterface $date): int => $bars ? (int) gmmktime (0, 0, 0, (int) $date->format ('n'), (int) $date->format ('j'), (int) $date->format ('Y')) : $date->getTimestamp (), $dates);
         $width = $right - $left;
         $whole = $times === [] ? 0 : $times [count ($times) - 1] - $times [0];
         if ($times === [] || $whole === 0)
@@ -237,7 +243,7 @@ final class ChartLayout
         $gaps  = array_filter (array_map (static fn (int $from, int $to): int => $to - $from, array_slice ($times, 0, -1), array_slice ($times, 1)));
         $share = min ([$whole, ...$gaps]) / $whole;
         $slot  = $bars
-                 ? $share * $width / (1 + $share)
+                 ? min ($width / 2, max (self::LEAST_SLOT, $share * $width / (1 + $share)))
                  : $share * ($width - 2 * self::INSET);
         $inset = $bars ? $slot / 2 : self::INSET;
         $scale = new LinearScale ($times [0], $times [count ($times) - 1], $left + $inset, $right - $inset);
@@ -264,9 +270,10 @@ final class ChartLayout
      */
     private static function tickTexts (ValueAxis $axis, array $ticks): array
     {
-        $last = count ($ticks) - 1;
+        $last     = count ($ticks) - 1;
+        $decimals = Ticks::decimals ($ticks);
 
-        return array_map (static fn (float $tick, int $index): string => $index === $last ? $axis->format ($tick) : $axis->number ($tick), $ticks, array_keys ($ticks));
+        return array_map (static fn (float $tick, int $index): string => $index === $last ? $axis->format ($tick, $decimals) : $axis->number ($tick, $decimals), $ticks, array_keys ($ticks));
     }
 
     /**
@@ -285,7 +292,8 @@ final class ChartLayout
         if ($axis->title !== '')
         {
             $title  = TextMeasure::fit ($axis->title, self::TICK_SIZE, $plot->height ());
-            $out [] = new Text (new Point (14, ($plot->top + $plot->bottom) / 2), $title, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, upright: true, class: 'axis-title');
+            $text   = new Text (new Point (14, ($plot->top + $plot->bottom) / 2), $title, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, upright: true, class: 'axis-title');
+            array_push ($out, $text, ...FullText::area ($text, $axis->title));
         }
 
         return $out;
@@ -302,13 +310,19 @@ final class ChartLayout
     }
 
     /**
-     * @return list<Text>
+     * @return list<Shape>
      */
     private static function acrossTitle (string $title, Frame $frame, float $y): array
     {
-        return $title === ''
-               ? []
-               : [new Text (new Point (($frame->plot->left + $frame->plot->right) / 2, $y), TextMeasure::fit ($title, self::TICK_SIZE, $frame->plot->width ()), self::TICK_SIZE, Palette::MUTED, Anchor::Middle, class: 'axis-title')];
+        if ($title === '')
+        {
+            return [];
+        }
+
+        $short = TextMeasure::fit ($title, self::TICK_SIZE, $frame->plot->width ());
+        $text  = new Text (new Point (($frame->plot->left + $frame->plot->right) / 2, $y), $short, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, class: 'axis-title');
+
+        return [$text, ...FullText::area ($text, $title)];
     }
 
     /**

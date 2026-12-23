@@ -73,7 +73,7 @@ final readonly class Plotted
      *
      * @param list<self> $plotted
      *
-     * @return array{float, float}
+     * @return array{}|array{float, float} Nothing when there is no data.
      */
     public static function range (Chart $chart, array $plotted): array
     {
@@ -103,7 +103,7 @@ final readonly class Plotted
         }
 
         return $values === []
-               ? [0.0, 0.0]
+               ? []
                : [min ($values), max ($values)];
     }
 

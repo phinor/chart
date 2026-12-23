@@ -23,6 +23,8 @@ final readonly class BarSeries implements NamedSeries
         public array   $colours = [],
     )
     {
+        Check::list ($values);
+        Check::list ($colours);
         Check::finite ($values);
         array_map (Check::colour (...), [$colour, ...$colours]);
         if ($colours !== [] && count ($colours) !== count ($values))

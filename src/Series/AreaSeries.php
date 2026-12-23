@@ -15,6 +15,7 @@ final readonly class AreaSeries implements NamedSeries
      */
     public function __construct (public string $name, public array $values, public ?string $colour = null, public bool $stacked = false)
     {
+        Check::list ($values);
         Check::finite ($values);
         Check::colour ($colour);
     }

@@ -56,7 +56,6 @@ final class BarPlotter
                 continue;
             }
 
-            ['offset' => $offset, 'width' => $width] = $columns [$key];
             foreach ($series->values as $index => $value)
             {
                 if ($value === null)
@@ -66,7 +65,7 @@ final class BarPlotter
 
                 $top    = $frame->y ((float) $one->top [$index]);
                 $base   = $one->base [$index] === 0.0 ? $frame->base () : $frame->y ((float) $one->base [$index]);
-                $centre = $frame->x [$index] + $offset;
+                [$centre, $width] = self::stand ($columns [$key], $frame, $index);
                 $colour = self::colour ($one, $index);
                 $hover  = $hovers
                           ? new Hover ($labels [$index], [new HoverRow ($series->name, $chart->y->format ((float) $value), $colour, new Point ($centre, $top))])
@@ -114,13 +113,15 @@ final class BarPlotter
             return [];
         }
 
-        $out = [];
+        $out     = [];
+        $columns = self::columns ($plotted, $frame);
         foreach ($series->values as $index => $value)
         {
-            $text = $value === null ? '' : $chart->y->number ((float) $value);
-            if ($value !== null && TextMeasure::width ($text, self::VALUE_SIZE, true) <= $frame->slot)
+            [$centre] = self::stand ($columns [0], $frame, $index);
+            $text     = $value === null ? '' : $chart->y->number ((float) $value);
+            if ($value !== null && TextMeasure::width ($text, self::VALUE_SIZE, true) <= $frame->slot / max (1, count (self::sharing ($frame, $index))))
             {
-                $out [] = self::value ($chart, $frame, $text, self::VALUE_SIZE, $frame->x [$index], $frame->y ((float) $value), self::colour ($plotted [0], $index), $value < 0);
+                $out [] = self::value ($chart, $frame, $text, self::VALUE_SIZE, $centre, $frame->y ((float) $value), self::colour ($plotted [0], $index), $value < 0);
             }
         }
 
@@ -140,7 +141,13 @@ final class BarPlotter
                    ? $y > $end && $y < $end + $size + 8
                    : $y < $end && $y > $end - $size - 8;
         });
-        if ($crossed && abs ($frame->base () - $end) > $size + 8)
+        // Below the lowest bars there is no room, because the category labels stand there.
+        $low = $down && $end + $size + 3 > $frame->plot->bottom;
+        if ($low && abs ($frame->base () - $end) <= $size + 8)
+        {
+            return new Text (new Point ($x, $frame->base () - 6), $text, $size, Palette::INK, Anchor::Middle, true, class: 'value');
+        }
+        if (($crossed || $low) && abs ($frame->base () - $end) > $size + 8)
         {
             return new Text (new Point ($x, $down ? $end - 7 : $end + $size + 5), $text, $size, Palette::on ($colour), Anchor::Middle, true, class: 'value-inside');
         }
@@ -180,6 +187,36 @@ final class BarPlotter
         $whole = $count * $width + ($count - 1) * $gap;
 
         return array_map (static fn (int $place): array => ['offset' => $place * ($width + $gap) + ($width - $whole) / 2, 'width' => $width], $places);
+    }
+
+    /**
+     * Where one bar stands: its middle and its width. Bars of the same day share the width.
+     *
+     * @param array{offset: float, width: float} $column
+     *
+     * @return array{float, float}
+     */
+    public static function stand (array $column, Frame $frame, int $index): array
+    {
+        $sharing = self::sharing ($frame, $index);
+        $count   = max (1, count ($sharing));
+        $part    = $column ['width'] / $count;
+        $place   = (int) array_search ($index, $sharing, true);
+
+        return [
+            $frame->x [$index] + $column ['offset'] + ($place - ($count - 1) / 2) * $part,
+            $count === 1 ? $part : $part - min (self::GAP, $part / 4),
+        ];
+    }
+
+    /**
+     * The categories at the same place as this one, itself included.
+     *
+     * @return list<int>
+     */
+    private static function sharing (Frame $frame, int $index): array
+    {
+        return array_keys (array_filter ($frame->x, static fn (float $x): bool => abs ($x - $frame->x [$index]) < 0.001));
     }
 
     public static function colour (Plotted $one, int $index): string

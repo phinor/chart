@@ -211,6 +211,25 @@ describe('chart tooltips', () => {
         expect(box().hidden).toBe(true);
     });
 
+    it.each([['pointercancel', 'svg'], ['scroll', 'document']])('closes on %s', (type, target) => {
+        const chart = add(svg('whole', TERM_1));
+        remove = installChartTooltips();
+        point(chart.querySelector('rect'), 'pointerdown', 50, 40, 'touch');
+        (target === 'svg' ? chart.querySelector('svg') : document).dispatchEvent(new Event(type));
+
+        expect(box().hidden).toBe(true);
+    });
+
+    it.each(['altKey', 'ctrlKey', 'metaKey', 'shiftKey'])('leaves the arrow keys with %s to the browser', modifier => {
+        const chart = add(svg('whole', TERM_1));
+        remove = installChartTooltips();
+        const event = new KeyboardEvent('keydown', { key: 'ArrowRight', [modifier]: true, bubbles: true, cancelable: true });
+        chart.querySelector('svg').dispatchEvent(event);
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(box().hidden).toBe(true);
+    });
+
     it('ignores a shape whose data is not valid JSON', () => {
         const chart = add(svg('whole', '<rect data-chart-hover="{oops"/><rect data-chart-hover="null"/>'));
         remove = installChartTooltips();

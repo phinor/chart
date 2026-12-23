@@ -25,6 +25,19 @@ final class Check
         }
     }
 
+    /**
+     * Values are matched with categories by their place, so a missing key would move or lose one.
+     *
+     * @param array<mixed> $values
+     */
+    public static function list (array $values): void
+    {
+        if (!array_is_list ($values))
+        {
+            throw new InvalidArgumentException ('Chart values and labels need the keys 0, 1, 2 and so on. Use array_values ().');
+        }
+    }
+
     public static function colour (?string $colour): void
     {
         if ($colour !== null && preg_match ('/^#[0-9a-f]{6}$/iD', $colour) !== 1)

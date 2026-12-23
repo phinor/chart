@@ -18,6 +18,8 @@ final readonly class BandSeries implements CategorySeries
      */
     public function __construct (public array $lower, public array $upper, public string $colour)
     {
+        Check::list ($lower);
+        Check::list ($upper);
         Check::finite ([...$lower, ...$upper]);
         Check::colour ($colour);
         if (count ($lower) !== count ($upper))

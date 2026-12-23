@@ -78,7 +78,7 @@ final class HoverAreas
                 $value = $series->values [$index];
                 if ($value !== null)
                 {
-                    $at      = new Point ($frame->x [$index] + ($columns [$key] ['offset'] ?? 0), $frame->y ((float) $one->top [$index]));
+                    $at      = new Point (isset ($columns [$key]) ? BarPlotter::stand ($columns [$key], $frame, $index) [0] : $frame->x [$index], $frame->y ((float) $one->top [$index]));
                     $rows [] = [$value, new HoverRow ($series->name, $chart->y->format ((float) $value), BarPlotter::colour ($one, $index), $at)];
                 }
             }
