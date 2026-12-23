@@ -1,0 +1,13 @@
+{
+    "name": "phinor-chart",
+    "private": true,
+    "type": "module",
+    "license": "MIT",
+    "scripts": {
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "jsdom": "^31.3.0",
+        "vitest": "^5.1.2"
+    }
+}
