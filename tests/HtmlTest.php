@@ -21,6 +21,7 @@ it ('writes a wide and a narrow drawing for a page', function (): void
 it ('has a rule in the dark stylesheet for every colour', function (): void
 {
     $css = (string) file_get_contents (dirname (__DIR__) . '/assets/charts.css');
+    expect ($css)->toContain ('.chart-dark .chart__surface ');
     foreach ([...Palette::SERIES, ...array_map (Palette::soft (...), Palette::SERIES), ...Palette::BANDS] as $colour)
     {
         expect ($css)->toContain ('.chart__fill--' . Palette::className ($colour) . ' ');

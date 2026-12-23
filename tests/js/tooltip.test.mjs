@@ -161,6 +161,19 @@ describe('chart tooltips', () => {
         expect(chart.querySelector('.chart__guide')).toBeNull();
     });
 
+    it('stays open when the tap takes the focus from another chart', () => {
+        const chart = add(svg('whole', TERM_1) + svg('whole', TERM_2));
+        const [first, second] = chart.querySelectorAll('svg');
+        remove = installChartTooltips();
+        first.focus();
+        point(second.querySelector('rect'), 'pointerdown', 50, 40, 'touch');
+        second.focus();
+        expect(heading()).toBe('Term 2');
+
+        second.blur();
+        expect(box().hidden).toBe(true);
+    });
+
     it('closes when the mouse leaves the chart', () => {
         const chart = add(svg('whole', TERM_1));
         remove = installChartTooltips();

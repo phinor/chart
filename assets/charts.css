@@ -10,6 +10,15 @@
     touch-action: pan-y;
 }
 
+.chart-figure > .chart text {
+    font-family: var(--chart-font, Arial, sans-serif);
+}
+
+.chart-figure > .chart:focus-visible {
+    outline: 2px solid #257de0;
+    outline-offset: 2px;
+}
+
 .chart-figure > .chart--narrow {
     display: none;
 }
@@ -47,6 +56,7 @@
     background: var(--chart-tooltip-surface, #ffffff);
     box-shadow: 0 3px 12px rgb(0 33 121 / 18%);
     color: var(--chart-tooltip-text, #191919);
+    font-family: var(--chart-font, Arial, sans-serif);
     font-size: 12px;
     line-height: 1.55;
     pointer-events: none;
@@ -103,6 +113,7 @@
         --chart-tooltip-border: #4a4a4a;
     }
 
+    .chart-dark .chart__surface { fill: #191919; }
     .chart-dark .chart__fill--ink { fill: #efefef; }
     .chart-dark .chart__fill--muted { fill: #9c9c9c; }
     .chart-dark .chart__fill--grid { fill: #34373b; }

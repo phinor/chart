@@ -5,7 +5,8 @@
     "license": "MIT",
     "keywords": ["chart", "graph", "svg", "png"],
     "require": {
-        "php": ">=8.4"
+        "php": ">=8.4",
+        "ext-mbstring": "*"
     },
     "require-dev": {
         "pestphp/pest": "^5.3",

@@ -135,3 +135,11 @@ it ('has no style, script or id', function (): void
 
     expect ($out)->not->toMatch ('/\s(style|id)=|<script/');
 });
+
+it ('names the font on every text, because mPDF does not read it from the picture', function (): void
+{
+    $svg = groupedChart ()->toSvg (new Size (700, 390), 'Open Sans');
+
+    expect (substr_count ($svg, '<text '))->toBeGreaterThan (10)
+        ->and (substr_count ($svg, ' font-family="Open Sans"'))->toBe (substr_count ($svg, '<text '));
+});

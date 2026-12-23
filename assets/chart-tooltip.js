@@ -81,13 +81,19 @@ function install(svg) {
         }
     };
     const key = event => step(svg, event);
+    const blur = () => {
+        // A tap opens this chart's box before the focus leaves the chart that had it.
+        if (shown?.svg === svg) {
+            close();
+        }
+    };
 
     svg.setAttribute('tabindex', '0');
     svg.addEventListener('pointermove', point);
     svg.addEventListener('pointerdown', point);
     svg.addEventListener('pointerleave', leave);
     svg.addEventListener('keydown', key);
-    svg.addEventListener('blur', close);
+    svg.addEventListener('blur', blur);
 
     return () => {
         svg.removeAttribute('tabindex');
@@ -95,7 +101,7 @@ function install(svg) {
         svg.removeEventListener('pointerdown', point);
         svg.removeEventListener('pointerleave', leave);
         svg.removeEventListener('keydown', key);
-        svg.removeEventListener('blur', close);
+        svg.removeEventListener('blur', blur);
         titles.forEach(restore => restore());
     };
 }

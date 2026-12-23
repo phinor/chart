@@ -42,16 +42,15 @@ final class SvgWriter
             'viewBox'            => "0 0 $width $height",
             'role'               => 'img',
             'aria-label'         => $drawing->title,
-            'font-family'        => $font,
             'data-chart-tooltip' => $drawing->tooltip === Tooltip::WholeCategory ? 'whole' : 'nearest',
             'data-chart-plot'    => implode (' ', array_map (self::number (...), [$plot->left, $plot->top, $plot->right, $plot->bottom])),
         ]) . '>'
             . '<rect class="chart__surface" x="0" y="0" width="' . $width . '" height="' . $height . '" fill="' . Palette::SURFACE . '"/>'
-            . implode ('', array_map (self::shape (...), $drawing->shapes))
+            . implode ('', array_map (static fn (Shape $shape): string => self::shape ($shape, $font), $drawing->shapes))
             . '</svg>';
     }
 
-    private static function shape (Shape $shape): string
+    private static function shape (Shape $shape, string $font): string
     {
         return match (true)
         {
@@ -78,6 +77,8 @@ final class SvgWriter
             $shape instanceof Text     => self::element ('text', $shape, [
                 'x'           => self::number ($shape->at->x),
                 'y'           => self::number ($shape->at->y),
+                // mPDF reads the font here, but not on the svg element.
+                'font-family' => $font,
                 'font-size'   => self::number ($shape->size),
                 'text-anchor' => $shape->anchor->value,
                 'font-weight' => $shape->bold ? 'bold' : null,
