@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use Phinor\Chart\Axis\CategoryAxis;
 use Phinor\Chart\Axis\DateAxis;
 use Phinor\Chart\Axis\ValueAxis;
+use Phinor\Chart\Layout\ChartLayout;
 use Phinor\Chart\Series\BandSeries;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\CategorySeries;
@@ -17,6 +18,7 @@ use Phinor\Chart\Series\NamedSeries;
 use Phinor\Chart\Series\ScatterSeries;
 use Phinor\Chart\Series\Series;
 use Phinor\Chart\Series\VariableBarSeries;
+use Phinor\Chart\Writer\SvgWriter;
 
 /**
  * What a chart shows. Each method returns a changed copy.
@@ -92,6 +94,14 @@ final readonly class Chart
     public function isEmpty (): bool
     {
         return array_all ($this->series, static fn (Series $series): bool => $series->isEmpty ());
+    }
+
+    /**
+     * The chart as an SVG file, for print or for an <img>. Name one font that the PDF maker has.
+     */
+    public function toSvg (Size $size, string $font = 'Arial'): string
+    {
+        return SvgWriter::write (ChartLayout::draw ($this, $size), $font);
     }
 
     /**
