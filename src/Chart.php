@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phinor\Chart;
+
+use Closure;
+use DateTimeInterface;
+use InvalidArgumentException;
+use Phinor\Chart\Axis\CategoryAxis;
+use Phinor\Chart\Axis\DateAxis;
+use Phinor\Chart\Axis\ValueAxis;
+use Phinor\Chart\Series\BandSeries;
+use Phinor\Chart\Series\BarSeries;
+use Phinor\Chart\Series\CategorySeries;
+use Phinor\Chart\Series\NamedSeries;
+use Phinor\Chart\Series\ScatterSeries;
+use Phinor\Chart\Series\Series;
+use Phinor\Chart\Series\VariableBarSeries;
+
+/**
+ * What a chart shows. Each method returns a changed copy.
+ */
+final readonly class Chart
+{
+    public SeriesLabels $labels;
+
+    public Tooltip $tooltip;
+
+    /**
+     * @param list<Series>        $series
+     * @param list<ReferenceLine> $references
+     * @param SeriesLabels|null   $chosenLabels  Null lets the chart choose: a key for two names or more.
+     * @param Tooltip|null        $chosenTooltip Null lets the chart choose: the whole category for lines and areas.
+     */
+    public function __construct (
+        public string                                $title,
+        public ValueAxis                             $y = new ValueAxis (),
+        public CategoryAxis|DateAxis|ValueAxis|null $x = null,
+        public array                                 $series = [],
+        public array                                 $references = [],
+        private ?SeriesLabels                        $chosenLabels = null,
+        private ?Tooltip                             $chosenTooltip = null,
+    )
+    {
+        $this->check ();
+
+        $lines  = array_filter ($series, static fn (Series $one): bool => $one instanceof BandSeries || ($one instanceof NamedSeries && !$one instanceof BarSeries));
+        $names  = array_filter ($series, static fn (Series $one): bool => $one instanceof NamedSeries || $one instanceof ScatterSeries);
+
+        $this->labels  = $chosenLabels ?? (count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
+        $this->tooltip = $chosenTooltip ?? ($lines === [] ? Tooltip::Nearest : Tooltip::WholeCategory);
+    }
+
+    /**
+     * @param list<string> $labels
+     */
+    public function categories (array $labels, string $title = ''): self
+    {
+        return $this->with (x: new CategoryAxis ($labels, $title));
+    }
+
+    /**
+     * @param list<DateTimeInterface>                    $dates
+     * @param (Closure (DateTimeInterface): string)|null $label
+     */
+    public function dates (array $dates, ?Closure $label = null, string $title = ''): self
+    {
+        return $this->with (x: new DateAxis ($dates, $label, $title));
+    }
+
+    public function add (Series ...$series): self
+    {
+        return $this->with (series: [...$this->series, ...array_values ($series)]);
+    }
+
+    public function reference (ReferenceLine ...$lines): self
+    {
+        return $this->with (references: [...$this->references, ...array_values ($lines)]);
+    }
+
+    public function labels (SeriesLabels $labels): self
+    {
+        return $this->with (labels: $labels);
+    }
+
+    public function tooltip (Tooltip $tooltip): self
+    {
+        return $this->with (tooltip: $tooltip);
+    }
+
+    public function isEmpty (): bool
+    {
+        return array_all ($this->series, static fn (Series $series): bool => $series->isEmpty ());
+    }
+
+    /**
+     * @param list<Series>|null        $series
+     * @param list<ReferenceLine>|null $references
+     */
+    private function with (
+        CategoryAxis|DateAxis|null $x = null,
+        ?array                     $series = null,
+        ?array                     $references = null,
+        ?SeriesLabels              $labels = null,
+        ?Tooltip                   $tooltip = null,
+    ): self
+    {
+        return new self (
+            $this->title,
+            $this->y,
+            $x ?? $this->x,
+            $series ?? $this->series,
+            $references ?? $this->references,
+            $labels ?? $this->chosenLabels,
+            $tooltip ?? $this->chosenTooltip,
+        );
+    }
+
+    private function check (): void
+    {
+        $alone = array_filter ($this->series, static fn (Series $one): bool => $one instanceof VariableBarSeries);
+        if ($alone !== [] && count ($this->series) > 1)
+        {
+            throw new InvalidArgumentException ('Variable-width bars cannot share a chart with another series.');
+        }
+
+        $scatter = array_filter ($this->series, static fn (Series $one): bool => $one instanceof ScatterSeries);
+        if ($scatter !== [] && count ($scatter) !== count ($this->series))
+        {
+            throw new InvalidArgumentException ('Scatter points cannot share a chart with another type of series.');
+        }
+
+        $count = match (true)
+        {
+            $this->x instanceof CategoryAxis => count ($this->x->labels),
+            $this->x instanceof DateAxis     => count ($this->x->dates),
+            default                          => null,
+        };
+        foreach ($this->series as $series)
+        {
+            if ($count !== null && $series instanceof CategorySeries && $series->length () !== $count)
+            {
+                throw new InvalidArgumentException ("A series has {$series->length ()} values for $count categories.");
+            }
+        }
+    }
+}

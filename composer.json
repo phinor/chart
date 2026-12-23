@@ -1,0 +1,32 @@
+{
+    "name": "phinor/chart",
+    "description": "Draws line, area, bar, combination, variable-width bar and scatter charts as SVG or PNG",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["chart", "graph", "svg", "png"],
+    "require": {
+        "php": ">=8.4"
+    },
+    "require-dev": {
+        "pestphp/pest": "^5.3",
+        "phpstan/phpstan": "^2.0"
+    },
+    "suggest": {
+        "ext-gd": "Needed to write charts as PNG"
+    },
+    "autoload": {
+        "psr-4": {
+            "Phinor\\Chart\\": "src/"
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "stan": "phpstan analyse --memory-limit=1G"
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    }
+}
