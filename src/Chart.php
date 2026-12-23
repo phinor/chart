@@ -18,6 +18,7 @@ use Phinor\Chart\Series\NamedSeries;
 use Phinor\Chart\Series\ScatterSeries;
 use Phinor\Chart\Series\Series;
 use Phinor\Chart\Series\VariableBarSeries;
+use Phinor\Chart\Writer\PngWriter;
 use Phinor\Chart\Writer\SvgWriter;
 
 /**
@@ -102,6 +103,17 @@ final readonly class Chart
     public function toSvg (Size $size, string $font = 'Arial'): string
     {
         return SvgWriter::write (ChartLayout::draw ($this, $size), $font);
+    }
+
+    /**
+     * The chart as a PNG file, for a program that cannot show SVG.
+     *
+     * @param string      $font     The path of a TrueType font.
+     * @param string|null $boldFont The path of its bold version.
+     */
+    public function toPng (Size $size, string $font, ?string $boldFont = null): string
+    {
+        return PngWriter::write (ChartLayout::draw ($this, $size), $font, $boldFont);
     }
 
     /**
