@@ -105,6 +105,17 @@ final readonly class Chart
     }
 
     /**
+     * The chart for a page: a wide drawing and a narrow one, of which `assets/charts.css` shows the one that fits.
+     */
+    public function toHtml (Size $wide = new Size (860, 350), Size $narrow = new Size (360, 320)): string
+    {
+        return '<div class="chart-figure">'
+            . SvgWriter::write (ChartLayout::draw ($this, $wide), class: 'chart--wide')
+            . SvgWriter::write (ChartLayout::draw ($this, $narrow, true), class: 'chart--narrow')
+            . '</div>';
+    }
+
+    /**
      * The chart with its dates, and the values that belong to them, in order of time.
      *
      * @internal

@@ -39,9 +39,17 @@ final class Palette
     public static function className (string $hex): ?string
     {
         $hex = strtolower ($hex);
-        if ($hex === self::INK)
+        $names = [
+            self::INK      => 'ink',
+            self::MUTED    => 'muted',
+            self::GRID     => 'grid',
+            self::BASELINE => 'baseline',
+            self::SURFACE  => 'surface',
+            self::WARNING  => 'warning',
+        ];
+        if (isset ($names [$hex]))
         {
-            return 'ink';
+            return $names [$hex];
         }
 
         foreach (['series' => self::SERIES, 'band' => self::BANDS] as $name => $colours)
