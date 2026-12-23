@@ -169,6 +169,12 @@ npm ci && npm test
 
 `UPDATE_SAMPLES=1 composer test` saves new sample pictures in `tests/samples`. Look at them before you commit them.
 
+## Releases
+
+Each push to `main` that passes the tests gets a tag with the next patch number, and Packagist makes it a version. For a change that breaks existing code, or a new feature, open **Actions → Tests → Run workflow** on GitHub and choose `minor` or `major`. Below 1.0, raise `minor` for a change that breaks existing code.
+
+A push has its patch version within minutes, so `composer update` can bring a breaking change to users before you raise `minor`. To avoid that, push the new tag yourself together with the change: `git tag v0.2.0 && git push --atomic origin main v0.2.0`.
+
 ## Licence
 
 MIT. The fonts in `tests/fixtures` are Open Sans, under the Apache License 2.0.

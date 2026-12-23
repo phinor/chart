@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: Which part of the version number to raise
+        type: choice
+        options: [patch, minor, major]
+        default: minor
 
 permissions:
   contents: read
@@ -36,3 +43,29 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  # Packagist turns each tag into a version. A push to main raises the patch number; "Run workflow" can raise another part.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [php, javascript]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag the next version
+        env:
+          PART: ${{ inputs.part || 'patch' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && git tag --points-at HEAD | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "This commit already has a version."
+              exit 0
+          fi
+          version="$(git tag --list | tools/next-version.sh "$PART")"
+          git tag "$version"
+          git push origin "refs/tags/$version"
+          echo "Released $version" >> "$GITHUB_STEP_SUMMARY"
