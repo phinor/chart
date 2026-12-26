@@ -19,6 +19,7 @@ use Phinor\Chart\Drawing\Stroke;
 use Phinor\Chart\Drawing\Text;
 use Phinor\Chart\Palette;
 use Phinor\Chart\Series\BarSeries;
+use Phinor\Chart\Series\BoxSeries;
 use Phinor\Chart\Series\CategorySeries;
 use Phinor\Chart\Series\ProportionSeries;
 use Phinor\Chart\Series\ScatterSeries;
@@ -62,6 +63,7 @@ final class ChartLayout
         return match (true)
         {
             array_any ($chart->series, static fn (Series $one): bool => $one instanceof ProportionSeries) => ProportionLayout::draw ($chart, self::categoryLabels ($chart), $size),
+            array_any ($chart->series, static fn (Series $one): bool => $one instanceof BoxSeries) => BoxLayout::draw ($chart, self::categoryLabels ($chart), $size),
             $chart->horizontal => HorizontalLayout::draw ($chart, self::categoryLabels ($chart), $size, $compact),
             array_any ($chart->series, static fn (Series $one): bool => $one instanceof VariableBarSeries)                                  => self::drawVariableBars ($chart, $size, $compact),
             $chart->x instanceof ValueAxis || array_any ($chart->series, static fn (Series $one): bool => $one instanceof ScatterSeries) => self::drawScatter ($chart, $size, $compact),

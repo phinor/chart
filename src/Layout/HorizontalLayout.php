@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Phinor\Chart\Layout;
 
+use Phinor\Chart\Axis\ValueAxis;
 use Phinor\Chart\Chart;
 use Phinor\Chart\Drawing\Anchor;
 use Phinor\Chart\Drawing\Drawing;
@@ -101,30 +102,45 @@ final class HorizontalLayout
             $y += $height;
         }
 
-        $plot    = new PlotArea ($left, self::TOP, $right, $y);
-        $across  = array_map ($scale->at (...), $ticks);
-        $numbers = CategoryLabels::thin ($texts, $across, $size->width);
-        $y      += $numbers->height + 4;
-        $title   = [];
-        if ($chart->y->title !== '')
-        {
-            $short = TextMeasure::fit ($chart->y->title, self::TICK_SIZE, $plot->width ());
-            $text  = new Text (new Point (($left + $right) / 2, $y + 11), $short, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, class: 'axis-title');
-            $title = [$text, ...FullText::area ($text, $chart->y->title)];
-            $y    += self::TITLE_ROOM;
-        }
+        $plot       = new PlotArea ($left, self::TOP, $right, $y);
+        [$axis, $y] = self::axis ($chart->y, $ticks, $scale, $plot, $size->width);
         $key     = new SeriesNames ($chart, $plotted, $size, $compact);
         $keyLeft = self::EDGE;
         $height  = $y + 6 + $key->keyHeight ($keyLeft);
 
         return new Drawing (new Size ($size->width, $height), $plot, [
-            ...array_map (static fn (float $x, float $tick): Shape => ChartLayout::gridLine (new Point ($x, $plot->top), new Point ($x, $plot->bottom), $tick), $across, $ticks),
-            ...$numbers->shapes ($plot->bottom),
-            ...$title,
+            ...$axis,
             ...$names,
             ...$marks,
             ...$key->key ($keyLeft, $y + 6),
         ], $chart->title, $chart->tooltip);
+    }
+
+    /**
+     * The grid lines, with the numbers and the title of the axis under them.
+     *
+     * @param non-empty-list<float> $ticks
+     *
+     * @return array{list<Shape>, float} The shapes and where they end.
+     */
+    public static function axis (ValueAxis $axis, array $ticks, LinearScale $scale, PlotArea $plot, float $pictureWidth): array
+    {
+        $across  = array_map ($scale->at (...), $ticks);
+        $numbers = CategoryLabels::thin (ChartLayout::tickTexts ($axis, $ticks), $across, $pictureWidth);
+        $y       = $plot->bottom + $numbers->height + 4;
+        $out     = [
+            ...array_map (static fn (float $x, float $tick): Shape => ChartLayout::gridLine (new Point ($x, $plot->top), new Point ($x, $plot->bottom), $tick), $across, $ticks),
+            ...$numbers->shapes ($plot->bottom),
+        ];
+        if ($axis->title !== '')
+        {
+            $short = TextMeasure::fit ($axis->title, self::TICK_SIZE, $plot->width ());
+            $text  = new Text (new Point (($plot->left + $plot->right) / 2, $y + 11), $short, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, class: 'axis-title');
+            array_push ($out, $text, ...FullText::area ($text, $axis->title));
+            $y += self::TITLE_ROOM;
+        }
+
+        return [$out, $y];
     }
 
     /**

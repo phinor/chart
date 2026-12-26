@@ -13,6 +13,7 @@ use Phinor\Chart\Axis\ValueAxis;
 use Phinor\Chart\Layout\ChartLayout;
 use Phinor\Chart\Series\BandSeries;
 use Phinor\Chart\Series\BarSeries;
+use Phinor\Chart\Series\BoxSeries;
 use Phinor\Chart\Series\CategorySeries;
 use Phinor\Chart\Series\NamedSeries;
 use Phinor\Chart\Series\ProportionSeries;
@@ -34,7 +35,7 @@ final readonly class Chart
     /**
      * @param list<Series>        $series
      * @param list<ReferenceLine> $references
-     * @param SeriesLabels|null   $chosenLabels  Null lets the chart choose: a key for two names or more.
+     * @param SeriesLabels|null   $chosenLabels  Null lets the chart choose: a key for two names or more, or for the mean or outliers of boxes.
      * @param Tooltip|null        $chosenTooltip Null lets the chart choose: the whole category for lines and areas.
      * @param bool                $horizontal    Whether the bars lie on their side.
      */
@@ -54,8 +55,9 @@ final readonly class Chart
         $lines  = array_filter ($series, static fn (Series $one): bool => $one instanceof BandSeries || ($one instanceof NamedSeries && !$one instanceof BarSeries));
         $names  = array_filter ($series, static fn (Series $one): bool => $one instanceof NamedSeries || $one instanceof ScatterSeries);
         $shares = array_any ($series, static fn (Series $one): bool => $one instanceof ProportionSeries);
+        $boxKey = array_any ($series, static fn (Series $one): bool => $one instanceof BoxSeries && $one->hasKey ());
 
-        $this->labels  = $chosenLabels ?? ($shares || count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
+        $this->labels  = $chosenLabels ?? ($shares || $boxKey || count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
         $this->tooltip = $chosenTooltip ?? ($lines === [] ? Tooltip::Nearest : Tooltip::WholeCategory);
     }
 
@@ -121,12 +123,13 @@ final readonly class Chart
     /**
      * The chart as a PNG file, for a program that cannot show SVG.
      *
-     * @param string      $font     The path of a TrueType font.
-     * @param string|null $boldFont The path of its bold version.
+     * @param string      $font       The path of a TrueType font.
+     * @param string|null $boldFont   The path of its bold version.
+     * @param string|null $italicFont The path of its italic version, which only the labels of outliers use.
      */
-    public function toPng (Size $size, string $font, ?string $boldFont = null): string
+    public function toPng (Size $size, string $font, ?string $boldFont = null, ?string $italicFont = null): string
     {
-        return PngWriter::write (ChartLayout::draw ($this, $size), $font, $boldFont);
+        return PngWriter::write (ChartLayout::draw ($this, $size), $font, $boldFont, italicFont: $italicFont);
     }
 
     /**
@@ -206,9 +209,14 @@ final readonly class Chart
         {
             throw new InvalidArgumentException ('Proportion bars cannot share a chart with another series.');
         }
-        if ($shares !== [] || $this->horizontal)
+        $boxes = array_filter ($this->series, static fn (Series $one): bool => $one instanceof BoxSeries);
+        if ($boxes !== [] && count ($this->series) > 1)
         {
-            if (!array_all ($this->series, static fn (Series $one): bool => $one instanceof BarSeries || $one instanceof ProportionSeries))
+            throw new InvalidArgumentException ('Boxes cannot share a chart with another series.');
+        }
+        if ($shares !== [] || $boxes !== [] || $this->horizontal)
+        {
+            if (!array_all ($this->series, static fn (Series $one): bool => $one instanceof BarSeries || $one instanceof ProportionSeries || $one instanceof BoxSeries))
             {
                 throw new InvalidArgumentException ('A horizontal chart can have only bars.');
             }

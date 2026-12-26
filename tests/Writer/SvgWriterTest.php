@@ -76,11 +76,12 @@ it ('gives a custom colour no palette class', function (): void
 
 it ('writes text', function (): void
 {
-    $text = svgElement ('text', new Text (new Point (5, 6), 'Zoë', 11, '#191919', Anchor::End, bold: true, upright: true));
+    $text = svgElement ('text', new Text (new Point (5, 6), 'Zoë', 11, '#191919', Anchor::End, bold: true, upright: true, italic: true));
 
     expect ($text->textContent)->toBe ('Zoë')
         ->and ($text->getAttribute ('text-anchor'))->toBe ('end')
         ->and ($text->getAttribute ('font-weight'))->toBe ('bold')
+        ->and ($text->getAttribute ('font-style'))->toBe ('italic')
         ->and ($text->getAttribute ('font-size'))->toBe ('11')
         ->and ($text->getAttribute ('transform'))->toBe ('rotate(-90 5 6)');
 });
