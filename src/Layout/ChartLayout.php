@@ -86,9 +86,10 @@ final class ChartLayout
             [$x, $slot] = self::positions (count ($labels), $left, $right, $bars);
             $categories = CategoryLabels::place ($labels, $x, $slot, $size->width, $size->height / 3);
         }
+        $top                   = max (self::TOP, BarPlotter::roomAbove ($plotted));
         $title                 = $chart->x === null ? '' : $chart->x->title;
-        [$size, $bottom, $key] = self::rows ($size, $compact, $names, $left, $categories->height + ($title === '' ? 0 : self::TITLE_ROOM) + 14);
-        $frame                 = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, $x, $slot);
+        [$size, $bottom, $key] = self::rows ($size, $compact, $names, $top, $left, $categories->height + ($title === '' ? 0 : self::TITLE_ROOM) + 14);
+        $frame                 = new Frame (new PlotArea ($left, $top, $right, $bottom), $ticks, $x, $slot);
 
         // A chart of bars alone puts the tooltips on the bars. Any other chart puts them on areas over each category.
         $areas  = $chart->tooltip === Tooltip::WholeCategory || !array_all ($plotted, static fn (Plotted $one): bool => $one->series instanceof BarSeries);
@@ -119,8 +120,9 @@ final class ChartLayout
         $left   = self::leftMargin ($chart->y, $ticks);
         $right  = max ($left + 1, $size->width - $names->rightMargin ());
         $bars   = VariableBarPlotter::place ($chart, $left, $right, $size->width);
-        $bottom = max (self::TOP + 1, $size->height - $bars->height);
-        $frame  = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, [], $right - $left);
+        $top    = max (self::TOP, $bars->roomAbove ());
+        $bottom = max ($top + 1, $size->height - $bars->height);
+        $frame  = new Frame (new PlotArea ($left, $top, $right, $bottom), $ticks, [], $right - $left);
 
         return new Drawing ($size, $frame->plot, [
             ...self::valueAxis ($chart->y, $frame),
@@ -141,12 +143,12 @@ final class ChartLayout
         $columns = Ticks::for ($across, ...($points === [] ? [] : [min ($points), max ($points)]));
         $left    = self::leftMargin ($chart->y, $ticks);
         $texts   = self::tickTexts ($across, $columns);
-        $right   = max ($left + 1, $size->width - max ($names->rightMargin (), TextMeasure::width ($texts [count ($texts) - 1], self::TICK_SIZE) / 2 + 4));
+        $right   = max ($left + 1, $size->width - max ($names->rightMargin (), TextMeasure::width ($texts [count ($texts) - 1], self::TICK_SIZE) / 2 + Frame::EDGE));
         $scale   = new LinearScale ($columns [0], $columns [count ($columns) - 1], $left, $right);
         $x       = array_map ($scale->at (...), $columns);
         $labels  = CategoryLabels::thin ($texts, $x, $size->width);
 
-        [$size, $bottom, $key] = self::rows ($size, $compact, $names, $left, $labels->height + ($across->title === '' ? 0 : self::TITLE_ROOM) + 14);
+        [$size, $bottom, $key] = self::rows ($size, $compact, $names, self::TOP, $left, $labels->height + ($across->title === '' ? 0 : self::TITLE_ROOM) + 14);
         $frame                 = new Frame (new PlotArea ($left, self::TOP, $right, $bottom), $ticks, $x, $right - $left);
 
         return new Drawing ($size, $frame->plot, [
@@ -166,16 +168,16 @@ final class ChartLayout
      *
      * @return array{Size, float, list<Shape>} The size of the picture, the bottom of the plot and the key.
      */
-    private static function rows (Size $size, bool $compact, SeriesNames $names, float $left, float $below): array
+    private static function rows (Size $size, bool $compact, SeriesNames $names, float $top, float $left, float $below): array
     {
         $keyLeft   = $compact ? self::COMPACT_KEY_LEFT : $left;
         $keyHeight = $names->keyHeight ($keyLeft);
         if ($compact)
         {
-            $size = new Size ($size->width, max ($size->height, self::TOP + $size->height * self::COMPACT_PLOT + $below + $keyHeight));
+            $size = new Size ($size->width, max ($size->height, $top + $size->height * self::COMPACT_PLOT + $below + $keyHeight));
         }
 
-        return [$size, max (self::TOP + 1, $size->height - $below - $keyHeight), $names->key ($keyLeft, $size->height - $keyHeight)];
+        return [$size, max ($top + 1, $size->height - $below - $keyHeight), $names->key ($keyLeft, $size->height - $keyHeight)];
     }
 
     /**
@@ -292,7 +294,7 @@ final class ChartLayout
         if ($axis->title !== '')
         {
             $title  = TextMeasure::fit ($axis->title, self::TICK_SIZE, $plot->height ());
-            $text   = new Text (new Point (14, ($plot->top + $plot->bottom) / 2), $title, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, upright: true, class: 'axis-title');
+            $text   = new Text (new Point (Frame::EDGE + 9, ($plot->top + $plot->bottom) / 2), $title, self::TICK_SIZE, Palette::MUTED, Anchor::Middle, upright: true, class: 'axis-title');
             array_push ($out, $text, ...FullText::area ($text, $axis->title));
         }
 

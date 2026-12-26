@@ -11,8 +11,11 @@ use Phinor\Chart\Drawing\Text;
 use Phinor\Chart\Layout\ChartLayout;
 use Phinor\Chart\Palette;
 use Phinor\Chart\ReferenceLine;
+use Phinor\Chart\Series\BarBracket;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\LineSeries;
+use Phinor\Chart\Series\VariableBar;
+use Phinor\Chart\Series\VariableBarSeries;
 use Phinor\Chart\Size;
 use Phinor\Chart\Tooltip;
 
@@ -119,6 +122,22 @@ it ('moves a value clear of the reference line', function (): void
         ->and (shapesOf ($draw (71.7, '#faedab'), Text::class, 'value-inside') [0]->fill)->toBe (Palette::INK)
         ->and (shapesOf ($draw (30, '#257de0'), Text::class, 'value') [0]->at->y)->toBeLessThan ($top);
 });
+
+it ('keeps the value of the highest bar off the edge of the picture', function (Chart $chart): void
+{
+    foreach ([false, true] as $compact)
+    {
+        $drawing = ChartLayout::draw ($chart, new Size (640, 340), $compact);
+        $values  = shapesOf ($drawing, Text::class, 'value');
+
+        expect ($values)->not->toBeEmpty ()
+            ->and (shapesOf ($drawing, Rect::class, 'bar') [0]->y)->toEqualWithDelta ($drawing->plot->top, 0.001)
+            ->and (min (array_map (static fn (Text $text): float => $text->at->y - $text->size, $values)))->toBeGreaterThanOrEqual (8.0);
+    }
+})->with ([
+    'bars'          => [fn () => new Chart ('T', new ValueAxis (title: 'Days', whole: true))->categories (['Absent'])->add (new BarSeries ('Days', [4]))],
+    'variable bars' => [fn () => new Chart ('T', ValueAxis::percentage ())->add (new VariableBarSeries ([new BarBracket ('', [new VariableBar ('Test', 100, 1, '100')])]))],
+]);
 
 it ('can point at a zero bar', function (): void
 {

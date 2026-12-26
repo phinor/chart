@@ -64,8 +64,8 @@ final readonly class VariableBarPlotter
     private function __construct (private array $bars, private array $brackets)
     {
         $this->height = $brackets === []
-                        ? self::BRACKET_TOP - 4
-                        : self::BRACKET_TOP + 28 + self::LABEL_ROW * max (array_column ($brackets, 'row'));
+                        ? self::BRACKET_TOP + 2
+                        : self::BRACKET_TOP + 33 + self::LABEL_ROW * max (array_column ($brackets, 'row'));
     }
 
     public static function place (Chart $chart, float $left, float $right, float $pictureWidth): self
@@ -115,6 +115,16 @@ final readonly class VariableBarPlotter
         }
 
         return $out;
+    }
+
+    /**
+     * The space needed above the plot, so that the value of the highest bar clears the edge of the picture.
+     */
+    public function roomAbove (): float
+    {
+        return array_any ($this->bars, static fn (array $place): bool => $place ['bar']->valueText !== '')
+               ? BarPlotter::roomForValue (self::VALUE_SIZE)
+               : 0;
     }
 
     /**
@@ -219,12 +229,12 @@ final readonly class VariableBarPlotter
         foreach (array_unique ([$full, $bracket->label]) as $text)
         {
             $half = TextMeasure::width ($text, self::LABEL_SIZE) / 2;
-            if (2 * $half + 8 > $pictureWidth)
+            if (2 * ($half + Frame::EDGE) > $pictureWidth)
             {
                 continue;
             }
 
-            $at = max ($half + 4, min ($pictureWidth - $half - 4, $middle));
+            $at = max ($half + Frame::EDGE, min ($pictureWidth - $half - Frame::EDGE, $middle));
             foreach ([0, 1] as $row)
             {
                 if ($at - $half >= ($ends [$row] ?? -INF) + self::LABEL_GAP)

@@ -48,6 +48,6 @@ function expectTextInside (Phinor\Chart\Drawing\Drawing $drawing): void
         [$low, $high, $limit] = $text->upright
                                 ? [$text->at->y - $after, $text->at->y + $before, $drawing->size->height]
                                 : [$text->at->x - $before, $text->at->x + $after, $drawing->size->width];
-        expect ($low)->toBeGreaterThanOrEqual (-0.01, $text->text)->and ($high)->toBeLessThanOrEqual ($limit + 0.01, $text->text);
+        expect ($low)->toBeGreaterThanOrEqual (7.99, $text->text)->and ($high)->toBeLessThanOrEqual ($limit - 7.99, $text->text);
     }
 }

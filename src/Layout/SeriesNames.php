@@ -74,7 +74,7 @@ final readonly class SeriesNames
 
         $widest = max (array_map (static fn (array $entry): float => TextMeasure::width ($entry ['name'] . $entry ['value'], self::SIZE, $entry ['bold']), $entries));
 
-        return max (20, min ($this->textLeft () + $widest + 8, $this->size->width * self::MAX_SHARE));
+        return max (20, min ($this->textLeft () + $widest + Frame::EDGE + 1, $this->size->width * self::MAX_SHARE));
     }
 
     /**
@@ -93,7 +93,7 @@ final readonly class SeriesNames
         );
 
         $left = $frame->plot->right + $this->textLeft ();
-        $room = $this->size->width - $left - 4;
+        $room = $this->size->width - $left - Frame::EDGE;
         $out  = [];
         foreach ($entries as $index => $entry)
         {
@@ -122,7 +122,7 @@ final readonly class SeriesNames
 
         return $items === []
                ? 0
-               : ceil (count ($items) / $this->keyColumns ($left)) * self::KEY_ROW + 4;
+               : ceil (count ($items) / $this->keyColumns ($left)) * self::KEY_ROW + 5;
     }
 
     /**
