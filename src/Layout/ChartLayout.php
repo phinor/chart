@@ -20,6 +20,7 @@ use Phinor\Chart\Drawing\Text;
 use Phinor\Chart\Palette;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\CategorySeries;
+use Phinor\Chart\Series\ProportionSeries;
 use Phinor\Chart\Series\ScatterSeries;
 use Phinor\Chart\Series\Series;
 use Phinor\Chart\Series\VariableBarSeries;
@@ -60,6 +61,8 @@ final class ChartLayout
     {
         return match (true)
         {
+            array_any ($chart->series, static fn (Series $one): bool => $one instanceof ProportionSeries) => ProportionLayout::draw ($chart, self::categoryLabels ($chart), $size),
+            $chart->horizontal => HorizontalLayout::draw ($chart, self::categoryLabels ($chart), $size, $compact),
             array_any ($chart->series, static fn (Series $one): bool => $one instanceof VariableBarSeries)                                  => self::drawVariableBars ($chart, $size, $compact),
             $chart->x instanceof ValueAxis || array_any ($chart->series, static fn (Series $one): bool => $one instanceof ScatterSeries) => self::drawScatter ($chart, $size, $compact),
             default                                                                                                                       => self::drawCategories ($chart->sorted (), $size, $compact),
@@ -262,13 +265,13 @@ final class ChartLayout
     }
 
     /**
-     * The numbers beside the axis. Only the highest has the unit.
+     * The numbers on the axis. Only the highest has the unit.
      *
      * @param non-empty-list<float> $ticks
      *
      * @return non-empty-list<string>
      */
-    private static function tickTexts (ValueAxis $axis, array $ticks): array
+    public static function tickTexts (ValueAxis $axis, array $ticks): array
     {
         $last     = count ($ticks) - 1;
         $decimals = Ticks::decimals ($ticks);
@@ -302,7 +305,7 @@ final class ChartLayout
     /**
      * The line at a tick, which is darker at 0.
      */
-    private static function gridLine (Point $from, Point $to, float $tick): Line
+    public static function gridLine (Point $from, Point $to, float $tick): Line
     {
         return $tick == 0
                ? new Line ($from, $to, new Stroke (Palette::BASELINE), 'baseline')

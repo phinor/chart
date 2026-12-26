@@ -90,7 +90,7 @@ final class SvgWriter
 
     private static function rect (Rect $rect): string
     {
-        if ($rect->radiusTop <= 0 && $rect->radiusBottom <= 0)
+        if (max ($rect->radiusTop, $rect->radiusBottom, $rect->radiusLeft, $rect->radiusRight) <= 0)
         {
             return self::element ('rect', $rect, [
                 'x'      => self::number ($rect->x),
@@ -102,26 +102,20 @@ final class SvgWriter
         }
 
         [$left, $right, $top, $bottom] = [$rect->x, $rect->x + $rect->width, $rect->y, $rect->y + $rect->height];
-        $n    = self::number (...);
-        $path = $rect->radiusBottom > 0
-                ? "M{$n ($left)} {$n ($bottom - $rect->radiusBottom)}"
-                : "M{$n ($left)} {$n ($bottom)}";
-        $path .= " V{$n ($top + $rect->radiusTop)}";
-        if ($rect->radiusTop > 0)
-        {
-            $path .= " Q{$n ($left)} {$n ($top)} {$n ($left + $rect->radiusTop)} {$n ($top)} H{$n ($right - $rect->radiusTop)}"
-                . " Q{$n ($right)} {$n ($top)} {$n ($right)} {$n ($top + $rect->radiusTop)}";
-        }
-        else
-        {
-            $path .= " H{$n ($right)}";
-        }
-        $path .= " V{$n ($bottom - $rect->radiusBottom)}";
-        if ($rect->radiusBottom > 0)
-        {
-            $path .= " Q{$n ($right)} {$n ($bottom)} {$n ($right - $rect->radiusBottom)} {$n ($bottom)} H{$n ($left + $rect->radiusBottom)}"
-                . " Q{$n ($left)} {$n ($bottom)} {$n ($left)} {$n ($bottom - $rect->radiusBottom)}";
-        }
+        $topLeft     = max ($rect->radiusTop, $rect->radiusLeft);
+        $topRight    = max ($rect->radiusTop, $rect->radiusRight);
+        $bottomRight = max ($rect->radiusBottom, $rect->radiusRight);
+        $bottomLeft  = max ($rect->radiusBottom, $rect->radiusLeft);
+
+        // Clockwise from the bottom of the left side.
+        $n     = self::number (...);
+        $path  = "M{$n ($left)} {$n ($bottom - $bottomLeft)} V{$n ($top + $topLeft)}";
+        $path .= $topLeft > 0 ? " Q{$n ($left)} {$n ($top)} {$n ($left + $topLeft)} {$n ($top)}" : '';
+        $path .= " H{$n ($right - $topRight)}";
+        $path .= $topRight > 0 ? " Q{$n ($right)} {$n ($top)} {$n ($right)} {$n ($top + $topRight)}" : '';
+        $path .= " V{$n ($bottom - $bottomRight)}";
+        $path .= $bottomRight > 0 ? " Q{$n ($right)} {$n ($bottom)} {$n ($right - $bottomRight)} {$n ($bottom)}" : '';
+        $path .= $bottomLeft > 0 ? " H{$n ($left + $bottomLeft)} Q{$n ($left)} {$n ($bottom)} {$n ($left)} {$n ($bottom - $bottomLeft)}" : '';
 
         return self::element ('path', $rect, ['d' => "$path Z", ...self::unseen ($rect->fill)], $rect->fill);
     }

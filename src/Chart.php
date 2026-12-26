@@ -15,6 +15,7 @@ use Phinor\Chart\Series\BandSeries;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\CategorySeries;
 use Phinor\Chart\Series\NamedSeries;
+use Phinor\Chart\Series\ProportionSeries;
 use Phinor\Chart\Series\ScatterSeries;
 use Phinor\Chart\Series\Series;
 use Phinor\Chart\Series\VariableBarSeries;
@@ -35,6 +36,7 @@ final readonly class Chart
      * @param list<ReferenceLine> $references
      * @param SeriesLabels|null   $chosenLabels  Null lets the chart choose: a key for two names or more.
      * @param Tooltip|null        $chosenTooltip Null lets the chart choose: the whole category for lines and areas.
+     * @param bool                $horizontal    Whether the bars lie on their side.
      */
     public function __construct (
         public string                                $title,
@@ -44,14 +46,16 @@ final readonly class Chart
         public array                                 $references = [],
         private ?SeriesLabels                        $chosenLabels = null,
         private ?Tooltip                             $chosenTooltip = null,
+        public bool                                  $horizontal = false,
     )
     {
         $this->check ();
 
         $lines  = array_filter ($series, static fn (Series $one): bool => $one instanceof BandSeries || ($one instanceof NamedSeries && !$one instanceof BarSeries));
         $names  = array_filter ($series, static fn (Series $one): bool => $one instanceof NamedSeries || $one instanceof ScatterSeries);
+        $shares = array_any ($series, static fn (Series $one): bool => $one instanceof ProportionSeries);
 
-        $this->labels  = $chosenLabels ?? (count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
+        $this->labels  = $chosenLabels ?? ($shares || count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
         $this->tooltip = $chosenTooltip ?? ($lines === [] ? Tooltip::Nearest : Tooltip::WholeCategory);
     }
 
@@ -90,6 +94,15 @@ final readonly class Chart
     public function tooltip (Tooltip $tooltip): self
     {
         return $this->with (tooltip: $tooltip);
+    }
+
+    /**
+     * Lays the bars on their side, which leaves room for long labels. The picture is as high as its rows need, whatever
+     * height is asked for.
+     */
+    public function horizontal (): self
+    {
+        return $this->with (horizontal: true);
     }
 
     public function isEmpty (): bool
@@ -159,6 +172,7 @@ final readonly class Chart
         ?array                     $references = null,
         ?SeriesLabels              $labels = null,
         ?Tooltip                   $tooltip = null,
+        ?bool                      $horizontal = null,
     ): self
     {
         return new self (
@@ -169,6 +183,7 @@ final readonly class Chart
             $references ?? $this->references,
             $labels ?? $this->chosenLabels,
             $tooltip ?? $this->chosenTooltip,
+            $horizontal ?? $this->horizontal,
         );
     }
 
@@ -184,6 +199,27 @@ final readonly class Chart
         if ($scatter !== [] && count ($scatter) !== count ($this->series))
         {
             throw new InvalidArgumentException ('Scatter points cannot share a chart with another type of series.');
+        }
+
+        $shares = array_filter ($this->series, static fn (Series $one): bool => $one instanceof ProportionSeries);
+        if ($shares !== [] && count ($this->series) > 1)
+        {
+            throw new InvalidArgumentException ('Proportion bars cannot share a chart with another series.');
+        }
+        if ($shares !== [] || $this->horizontal)
+        {
+            if (!array_all ($this->series, static fn (Series $one): bool => $one instanceof BarSeries || $one instanceof ProportionSeries))
+            {
+                throw new InvalidArgumentException ('A horizontal chart can have only bars.');
+            }
+            if ($this->x !== null && !$this->x instanceof CategoryAxis)
+            {
+                throw new InvalidArgumentException ('Horizontal bars need categories, not dates or values.');
+            }
+            if ($this->references !== [])
+            {
+                throw new InvalidArgumentException ('A horizontal chart cannot have reference lines.');
+            }
         }
 
         $count = match (true)

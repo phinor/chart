@@ -123,10 +123,10 @@ final readonly class PngWriter
 
         [$left, $top, $right, $bottom] = [$rect->x, $rect->y, $rect->x + $rect->width, $rect->y + $rect->height];
         $this->polygon ([
-            ...self::corner ($left, $top, $rect->radiusTop, 180),
-            ...self::corner ($right, $top, $rect->radiusTop, 270),
-            ...self::corner ($right, $bottom, $rect->radiusBottom, 0),
-            ...self::corner ($left, $bottom, $rect->radiusBottom, 90),
+            ...self::corner ($left, $top, max ($rect->radiusTop, $rect->radiusLeft), 180),
+            ...self::corner ($right, $top, max ($rect->radiusTop, $rect->radiusRight), 270),
+            ...self::corner ($right, $bottom, max ($rect->radiusBottom, $rect->radiusRight), 0),
+            ...self::corner ($left, $bottom, max ($rect->radiusBottom, $rect->radiusLeft), 90),
         ], $rect->fill);
     }
 

@@ -229,7 +229,7 @@ final class BarPlotter
     /**
      * @param list<Plotted> $plotted
      */
-    private static function isOutermost (array $plotted, int $key, int $index, bool $negative): bool
+    public static function isOutermost (array $plotted, int $key, int $index, bool $negative): bool
     {
         return !array_any (
             array_slice ($plotted, $key + 1),

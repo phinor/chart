@@ -19,6 +19,12 @@ function shapesOf (Phinor\Chart\Drawing\Drawing $drawing, string $type, ?string 
     return array_values (array_filter ($drawing->shapes, static fn (object $shape): bool => $shape instanceof $type && ($class === null || $shape->class === $class)));
 }
 
+/** @return list<string> */
+function textsOf (Phinor\Chart\Drawing\Drawing $drawing, string $class): array
+{
+    return array_map (static fn (Phinor\Chart\Drawing\Text $text): string => $text->text, shapesOf ($drawing, Phinor\Chart\Drawing\Text::class, $class));
+}
+
 /**
  * Compares with a saved picture. UPDATE_SAMPLES=1 saves the new one; look at it before you commit it.
  */

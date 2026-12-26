@@ -155,6 +155,10 @@
     .chart-dark .chart__fill--band-3 { fill: #665c28; }
     .chart-dark .chart__fill--band-4 { fill: #345c3a; }
 
+    /* The steps from light to dark keep their colours, and so does the text on them. */
+    .chart-dark .chart__step-value.chart__fill--ink { fill: #191919; }
+    .chart-dark .chart__step-value.chart__fill--surface { fill: #ffffff; }
+
     /* Dark text on a light bar stays dark. */
     .chart-dark .chart__value-inside.chart__fill--ink { fill: #191919; }
 
