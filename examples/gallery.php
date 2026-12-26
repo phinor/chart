@@ -146,19 +146,19 @@ $charts = [
     'proportion-many' => ['Proportion bars with eleven parts', new Chart ('Would you recommend us?')
         ->categories (['Parents', 'Pupils'])
         ->add (new ProportionSeries (array_map (strval (...), range (0, 10)), [[1, 0, 2, 3, 4, 9, 12, 20, 31, 28, 25], [4, 3, 2, 6, 9, 14, 11, 13, 9, 5, 200]]))],
-    'boxes'          => ['Box-and-whisker bars', new Chart ('Marks in each class', ValueAxis::percentage ())
+    'boxes'          => ['Box-and-whisker bars, with means', new Chart ('Marks in each class', ValueAxis::percentage ())
         ->categories (['Overall', 'Grade 11 BK', 'Grade 11 FL', 'Grade 11 HK', 'Grade 11 LV', 'Grade 11 M', 'Grade 11 RR', 'Grade 11 SH', 'Grade 11 TY', 'Grade 11 WR', 'Grade 11 XY'])
         ->add (new BoxSeries ([
-            new Box (29, 64, 78, 87, 100, emphasis: true),
-            new Box (76, 86, 96, 98, 100),
-            new Box (33, 56, 60, 73, 78),
-            new Box (51, 71, 78, 87, 91),
-            new Box (67, 78, 82, 89, 96),
-            new Box (51, 65, 71, 80, 93),
-            new Box (69, 78, 81, 87, 96),
-            new Box (29, 51, 60, 76, 80),
-            new Box (31, 57, 68, 69, 87),
-            new Box (29, 40, 50, 66, 73),
+            new Box (29, 64, 78, 87, 100, mean: 74.2, emphasis: true),
+            new Box (76, 86, 96, 98, 100, mean: 92.1),
+            new Box (33, 56, 60, 73, 78, mean: 62.5),
+            new Box (51, 71, 78, 87, 91, mean: 76.8),
+            new Box (67, 78, 82, 89, 96, mean: 82.9),
+            new Box (51, 65, 71, 80, 93, mean: 71.4),
+            new Box (69, 78, 81, 87, 96, mean: 81.6),
+            new Box (29, 51, 60, 76, 80, mean: 62.3),
+            new Box (31, 57, 68, 69, 87, mean: 65),
+            new Box (29, 40, 50, 66, 73, mean: 52.7),
             null,
         ]))],
     'combination'    => ['Bars and a line', new Chart ('Against the grade', ValueAxis::percentage ())->categories (array_keys ($subjects))->add (

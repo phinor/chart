@@ -13,8 +13,6 @@ use Phinor\Chart\Drawing\HoverRow;
 use Phinor\Chart\Drawing\Line;
 use Phinor\Chart\Drawing\PlotArea;
 use Phinor\Chart\Drawing\Point;
-use Phinor\Chart\Drawing\Polygon;
-use Phinor\Chart\Drawing\Polyline;
 use Phinor\Chart\Drawing\Rect;
 use Phinor\Chart\Drawing\Shape;
 use Phinor\Chart\Drawing\Stroke;
@@ -22,11 +20,12 @@ use Phinor\Chart\Drawing\Text;
 use Phinor\Chart\Palette;
 use Phinor\Chart\Series\Box;
 use Phinor\Chart\Series\BoxSeries;
+use Phinor\Chart\SeriesLabels;
 use Phinor\Chart\Size;
 
 /**
- * A row for each category: its label, and a bar with round ends that is as long as the axis. Lines on the bar mark the five
- * values of the box, and colours fill the quarters between them. The picture is as high as its rows need.
+ * A row for each category, in the style of the horizontal bars. The bar runs from the lowest value to the highest, and its
+ * colours are the quarters. The picture is as high as its rows need.
  *
  * @internal
  */
@@ -43,36 +42,46 @@ final class BoxLayout
 
     private const float LABEL_GAP = 12;
 
-    /**
-     * The room for the ends of the axis, above the first bar.
-     */
-    private const float AXIS_ROOM = 20;
+    private const float BAR = 22;
 
-    private const float AXIS_SIZE = 11;
+    private const float ROW_GAP = 12;
 
-    /**
-     * The height of a bar. Long values make it higher.
-     */
-    private const float BAR = 26;
+    private const float RADIUS = 4;
 
     /**
-     * The ends are not quite half circles, so that a value at the very end of the axis stays clear of the curve.
+     * Half the gap between two quarters.
      */
-    private const float RADIUS = 10;
-
-    private const float ROW_GAP = 14;
-
-    private const float VALUE_SIZE = 11;
+    private const float HALF_GAP = 1;
 
     /**
-     * The least room a value needs before its line, so that it touches no other line.
+     * The width of a bar whose values are all the same.
      */
-    private const float VALUE_ROOM = 13;
+    private const float LEAST_BAR = 3;
 
     /**
-     * The points on each quarter of a round end.
+     * How far the line of the mean stands out above and below the bar.
      */
-    private const int CORNER_STEPS = 10;
+    private const float MEAN_OUT = 3;
+
+    private const float END_SIZE = 12;
+
+    private const float END_GAP = 6;
+
+    private const float INSIDE_SIZE = 11;
+
+    /**
+     * The distance between a number inside the bar and the place it belongs to.
+     */
+    private const float INSIDE_GAP = 4;
+
+    /**
+     * The least distance between a number inside the bar and anything else there.
+     */
+    private const float CLEAR = 3;
+
+    private const float KEY_ROW = 20;
+
+    private const float KEY_TEXT = 12;
 
     /**
      * @param list<string> $labels
@@ -80,151 +89,174 @@ final class BoxLayout
     public static function draw (Chart $chart, array $labels, Size $size): Drawing
     {
         $series = array_find ($chart->series, static fn ($one): bool => $one instanceof BoxSeries);
-        $boxes  = $series instanceof BoxSeries ? $series->boxes : [];
-        $names  = $series instanceof BoxSeries ? $series->names : [];
-        $bold   = array_map (static fn (?Box $box): bool => $box !== null && $box->emphasis, $boxes);
-        $values = array_merge (...array_map (static fn (?Box $box): array => $box?->values () ?? [], $boxes));
-        $ticks  = Ticks::for ($chart->y, ...($values === [] ? [] : [min ($values), max ($values)]));
+        $series = $series instanceof BoxSeries ? $series : new BoxSeries ([]);
+        $boxes  = array_filter ($series->boxes, static fn (?Box $box): bool => $box !== null);
+        $lows   = array_map (static fn (Box $box): float => $box->lowest, $boxes);
+        $highs  = array_map (static fn (Box $box): float => $box->highest, $boxes);
+        $all    = [...$lows, ...$highs];
+        $ticks  = Ticks::for ($chart->y, ...($all === [] ? [] : [min ($all), max ($all)]));
+        $texts  = ChartLayout::tickTexts ($chart->y, $ticks);
+        $bold   = array_map (static fn (?Box $box): bool => $box !== null && $box->emphasis, $series->boxes);
 
         $widest = max ([0, ...array_map (static fn (string $label, bool $strong): float => TextMeasure::width ($label, RowLabel::SIZE, $strong), $labels, $bold)]);
         $column = min ($widest, $size->width * self::LABEL_SHARE);
-        $left   = self::EDGE + ($column > 0 ? $column + self::LABEL_GAP : 0);
-        $right  = max ($left + 1, $size->width - self::EDGE);
+        $left   = max (self::EDGE + ($column > 0 ? $column + self::LABEL_GAP : 0), TextMeasure::width ($texts [0], CategoryLabels::SIZE) / 2 + 2);
+        $right  = max ($left + 1, $size->width - max (self::EDGE + self::endRoom ($chart->y, $highs), TextMeasure::width ($texts [count ($texts) - 1], CategoryLabels::SIZE) / 2 + 4));
         $scale  = new LinearScale ($ticks [0], $ticks [count ($ticks) - 1], $left, $right);
-        $bar    = max ([self::BAR, ...array_map (static fn (float $value): float => TextMeasure::width ($chart->y->number ($value), self::VALUE_SIZE) + 8, $values)]);
 
-        $shapes = self::axis ($chart->y, $ticks, $left, $right);
-        $y      = self::TOP + self::AXIS_ROOM;
+        // A bar that starts near the left edge of the plot needs room for its number between it and the label.
+        if (array_any ($lows, static fn (float $low): bool => $scale->at ($low) - self::endRoom ($chart->y, [$low]) < $left))
+        {
+            $left  = min ($right - 1, $left + self::endRoom ($chart->y, $lows));
+            $scale = new LinearScale ($ticks [0], $ticks [count ($ticks) - 1], $left, $right);
+        }
+
+        $rows = [];
+        $y    = self::TOP;
         foreach ($labels as $index => $label)
         {
             $name   = RowLabel::fit ($label, $column + 0.01, $bold [$index]);
-            $height = max ($name->height, $bar);
-            $top    = $y + ($height - $bar) / 2;
-            array_push ($shapes, ...$name->shapes (self::EDGE, $y + ($height - $name->height) / 2));
-            array_push ($shapes, ...self::bar ($chart->y, $boxes [$index], $names, $label, $scale, new PlotArea ($left, $top, $right, $top + $bar)));
-            $y += $height + self::ROW_GAP;
+            $height = max ($name->height, self::BAR) + self::ROW_GAP;
+            $box    = $series->boxes [$index];
+            array_push ($rows, ...$name->shapes (self::EDGE, $y + ($height - $name->height) / 2));
+            if ($box !== null)
+            {
+                array_push ($rows, ...self::bar ($chart->y, $box, $scale, $y + ($height - self::BAR) / 2));
+                $rows [] = new Rect ($left, $y, $right - $left, $height, null, class: 'hit', hover: self::hover ($chart->y, $series, $box, $label, new Point ($scale->at ($box->median), $y + $height / 2)));
+            }
+            $y += $height;
         }
-        $y -= $labels === [] ? 0 : self::ROW_GAP;
 
-        return new Drawing (new Size ($size->width, $y + self::TOP), new PlotArea ($left, self::TOP + self::AXIS_ROOM, $right, $y), $shapes, $chart->title, $chart->tooltip);
+        $plot       = new PlotArea ($left, self::TOP, $right, $y);
+        [$axis, $y] = HorizontalLayout::axis ($chart->y, $ticks, $scale, $plot, $size->width);
+        $y         += 6;
+        $key        = [];
+        if ($series->hasMean () && $chart->labels !== SeriesLabels::None)
+        {
+            $short = TextMeasure::fit ($series->mean, self::END_SIZE, $size->width - 2 * self::EDGE - self::KEY_TEXT);
+            $text  = new Text (new Point (self::EDGE + self::KEY_TEXT, $y + 12), $short, self::END_SIZE, Palette::INK, class: 'key');
+            $key   = [self::meanLine (self::EDGE + 3, $y + 1, $y + 15, 'key-mark'), $text, ...FullText::area ($text, $series->mean)];
+            $y    += self::KEY_ROW;
+        }
+
+        return new Drawing (new Size ($size->width, $y), $plot, [...$axis, ...$rows, ...$key], $chart->title, $chart->tooltip);
     }
 
     /**
-     * The lowest and highest values of the axis, with its title between them.
+     * The room for the widest of the numbers beside the ends of the bars.
      *
-     * @param non-empty-list<float> $ticks
-     *
+     * @param array<float> $values
+     */
+    private static function endRoom (ValueAxis $axis, array $values): float
+    {
+        return $values === []
+               ? 0.0
+               : max (array_map (static fn (float $value): float => TextMeasure::width ($axis->number ($value), self::END_SIZE, true), $values)) + self::END_GAP;
+    }
+
+    /**
      * @return list<Shape>
      */
-    private static function axis (ValueAxis $axis, array $ticks, float $left, float $right): array
+    private static function bar (ValueAxis $axis, Box $box, LinearScale $scale, float $top): array
     {
-        $decimals = Ticks::decimals ($ticks);
-        $low      = $axis->format ($ticks [0], $decimals);
-        $high     = $axis->format ($ticks [count ($ticks) - 1], $decimals);
-        $baseline = self::TOP + self::AXIS_SIZE;
-        $out      = [
-            new Text (new Point ($left, $baseline), $low, self::AXIS_SIZE, Palette::MUTED, class: 'tick'),
-            new Text (new Point ($right, $baseline), $high, self::AXIS_SIZE, Palette::MUTED, Anchor::End, class: 'tick'),
-        ];
-        if ($axis->title !== '')
+        $x      = array_map ($scale->at (...), $box->values ());
+        $middle = $top + self::BAR / 2;
+        $out    = [];
+        if ($x [4] - $x [0] < self::LEAST_BAR)
         {
-            // The title is in the middle, so the wider end decides its room.
-            $ends  = max (TextMeasure::width ($low, self::AXIS_SIZE), TextMeasure::width ($high, self::AXIS_SIZE)) + self::LABEL_GAP;
-            $short = TextMeasure::fit ($axis->title, self::AXIS_SIZE, $right - $left - 2 * $ends);
-            $text  = new Text (new Point (($left + $right) / 2, $baseline), $short, self::AXIS_SIZE, Palette::MUTED, Anchor::Middle, class: 'axis-title');
-            array_push ($out, $text, ...FullText::area ($text, $axis->title));
+            $out [] = new Rect (($x [0] + $x [4] - self::LEAST_BAR) / 2, $top, self::LEAST_BAR, self::BAR, Palette::MUTED, class: 'bar');
+        }
+        else
+        {
+            // Quarters without width are left out, so the round ends belong to the first and last that have some.
+            $shown = array_values (array_filter ([0, 1, 2, 3], static fn (int $quarter): bool => $x [$quarter + 1] > $x [$quarter]));
+            foreach ($shown as $place => $quarter)
+            {
+                $first  = $place === 0;
+                $last   = $place === count ($shown) - 1;
+                $width  = $x [$quarter + 1] - $x [$quarter];
+                $gap    = min (self::HALF_GAP, $width / 4);
+                $from   = $x [$quarter] + ($first ? 0 : $gap);
+                $to     = $x [$quarter + 1] - ($last ? 0 : $gap);
+                $radius = min (self::RADIUS, ($to - $from) / 2);
+                $out [] = new Rect ($from, $top, $to - $from, self::BAR, Palette::BANDS [$quarter], class: 'bar', radiusLeft: $first ? $radius : 0.0, radiusRight: $last ? $radius : 0.0);
+            }
+        }
+        if ($box->mean !== null)
+        {
+            $out [] = self::meanLine ($scale->at ($box->mean), $top - self::MEAN_OUT, $top + self::BAR + self::MEAN_OUT, 'mean');
+        }
+
+        return [
+            ...$out,
+            ...self::inside ($axis, $box, $scale, $middle),
+            new Text (new Point ($x [0] - self::END_GAP, $middle + 4), $axis->number ($box->lowest), self::END_SIZE, Palette::INK, Anchor::End, true, class: 'value'),
+            new Text (new Point ($x [4] + self::END_GAP, $middle + 4), $axis->number ($box->highest), self::END_SIZE, Palette::INK, bold: true, class: 'value'),
+        ];
+    }
+
+    private static function meanLine (float $x, float $top, float $bottom, string $class): Line
+    {
+        return new Line (new Point ($x, $top), new Point ($x, $bottom), new Stroke (Palette::INK, 2), $class);
+    }
+
+    /**
+     * The numbers of the quartiles, the median and the mean. Each stands before its place, or after it if there is clearly
+     * more room, or nowhere. The median goes first and the mean last.
+     *
+     * @return list<Text>
+     */
+    private static function inside (ValueAxis $axis, Box $box, LinearScale $scale, float $middle): array
+    {
+        $marks = array_map ($scale->at (...), $box->values ());
+        if ($box->mean !== null)
+        {
+            $marks [] = $scale->at ($box->mean);
+        }
+
+        $out   = [];
+        $taken = [];
+        $free  = static function (float $from, float $to, float $own) use ($marks, &$taken): bool
+        {
+            return $from >= $marks [0] + self::CLEAR && $to <= $marks [4] - self::CLEAR
+                && array_all ($marks, static fn (float $mark): bool => $mark === $own || $mark <= $from - self::CLEAR || $mark >= $to + self::CLEAR)
+                && array_all ($taken, static fn (array $one): bool => $one [1] + self::CLEAR <= $from || $one [0] >= $to + self::CLEAR);
+        };
+
+        $values = [[$box->median, false], [$box->lowerQuartile, false], [$box->upperQuartile, false], ...($box->mean === null ? [] : [[$box->mean, true]])];
+        foreach ($values as [$value, $bold])
+        {
+            $text  = $axis->number ($value);
+            $width = TextMeasure::width ($text, self::INSIDE_SIZE, $bold);
+            $own   = $scale->at ($value);
+
+            // After its place, a number needs more room, so that it does not seem to belong to the next one.
+            $before = $own - self::INSIDE_GAP - $width;
+            $after  = $own + self::INSIDE_GAP;
+            $from   = match (true)
+            {
+                $free ($before, $before + $width, $own)                       => $before,
+                $free ($after, $after + $width + 2 * self::INSIDE_GAP, $own) => $after,
+                default                                                      => null,
+            };
+            if ($from !== null)
+            {
+                $anchor   = $from === $before ? Anchor::End : Anchor::Start;
+                $out []   = new Text (new Point ($anchor === Anchor::End ? $before + $width : $after, $middle + 4), $text, self::INSIDE_SIZE, Palette::INK, $anchor, $bold, class: $bold ? 'mean-value' : 'box-value');
+                $taken [] = [$from, $from + $width];
+            }
         }
 
         return $out;
     }
 
-    /**
-     * @param list<string> $names
-     *
-     * @return list<Shape>
-     */
-    private static function bar (ValueAxis $axis, ?Box $box, array $names, string $label, LinearScale $scale, PlotArea $place): array
+    private static function hover (ValueAxis $axis, BoxSeries $series, Box $box, string $label, Point $at): Hover
     {
-        $edge    = self::slice ($place, $place->left, $place->right);
-        $outline = new Polyline ([...$edge, $edge [0]], new Stroke (Palette::SERIES [0]), 'box-outline');
-        if ($box === null)
-        {
-            return [$outline];
-        }
+        $rows = array_map (static fn (float $value, string $name): HoverRow => new HoverRow ($name, $axis->format ($value), '', $at), $box->values (), $series->names);
 
-        $values = $box->values ();
-        $x      = array_map ($scale->at (...), $values);
-        $middle = ($place->top + $place->bottom) / 2;
-        $quarters = $lines = $texts = $rows = [];
-        foreach ($values as $index => $value)
-        {
-            $before = $index === 0 ? $place->left : $x [$index - 1];
-            if ($index > 0 && $x [$index] > $before)
-            {
-                $quarters [] = new Polygon (self::slice ($place, $before, $x [$index]), Palette::BANDS [$index - 1], 'box-quarter');
-            }
-
-            // At the very end of the bar, the outline is the line.
-            if ($x [$index] > $place->left && $x [$index] < $place->right)
-            {
-                $half     = self::halfHeight ($place, $x [$index]);
-                $lines [] = new Line (new Point ($x [$index], $middle - $half), new Point ($x [$index], $middle + $half), new Stroke (Palette::SERIES [0], 2), 'box-line');
-            }
-            if ($x [$index] - $before >= self::VALUE_ROOM)
-            {
-                $texts [] = new Text (new Point ($x [$index] - 3, $middle), $axis->number ($value), self::VALUE_SIZE, Palette::INK, Anchor::Middle, upright: true, class: 'box-value');
-            }
-            array_unshift ($rows, new HoverRow ($names [$index], $axis->format ($value), '', new Point ($x [2], $middle)));
-        }
-
-        return [
-            ...$quarters,
-            ...$lines,
-            $outline,
-            ...$texts,
-            new Rect ($place->left, $place->top, $place->width (), $place->height (), null, class: 'hit', hover: new Hover ($label, $rows)),
-        ];
-    }
-
-    /**
-     * The part of the bar between two places, clockwise from its top left. It follows the round ends.
-     *
-     * @return non-empty-list<Point>
-     */
-    private static function slice (PlotArea $place, float $from, float $to): array
-    {
-        $radius = self::radius ($place);
-        $curve  = [];
-        foreach (range (0, self::CORNER_STEPS) as $step)
-        {
-            $in = $radius * (1 - cos (M_PI_2 * $step / self::CORNER_STEPS));
-            array_push ($curve, $place->left + $in, $place->right - $in);
-        }
-        $curve = array_values (array_filter ($curve, static fn (float $x): bool => $x > $from && $x < $to));
-        sort ($curve);
-        $across = [$from, ...$curve, $to];
-
-        $middle = ($place->top + $place->bottom) / 2;
-
-        return [
-            ...array_map (static fn (float $x): Point => new Point ($x, $middle - self::halfHeight ($place, $x)), $across),
-            ...array_map (static fn (float $x): Point => new Point ($x, $middle + self::halfHeight ($place, $x)), array_reverse ($across)),
-        ];
-    }
-
-    /**
-     * Half the height of the bar at a place, which is less inside a round end.
-     */
-    private static function halfHeight (PlotArea $place, float $x): float
-    {
-        $radius = self::radius ($place);
-        $into   = max (0.0, $radius - min ($x - $place->left, $place->right - $x));
-
-        return $place->height () / 2 - $radius + sqrt (max (0.0, $radius ** 2 - $into ** 2));
-    }
-
-    private static function radius (PlotArea $place): float
-    {
-        return min (self::RADIUS, $place->height () / 2, $place->width () / 2);
+        return new Hover ($label, [
+            ...array_reverse ($rows),
+            ...($box->mean === null ? [] : [new HoverRow ($series->mean, $axis->format ($box->mean), Palette::INK, $at)]),
+        ]);
     }
 }

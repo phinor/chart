@@ -8,18 +8,20 @@ use InvalidArgumentException;
 use Phinor\Chart\Check;
 
 /**
- * A stylised box-and-whisker plot. Each category has a bar as long as the axis, on which four colours mark the quarters
- * of its values.
+ * A stylised box-and-whisker plot. Each category has a horizontal bar from its lowest value to its highest, in which four
+ * colours mark the quarters of its values.
  */
 final readonly class BoxSeries implements CategorySeries
 {
     /**
-     * @param list<Box|null> $boxes Null leaves the bar empty.
+     * @param list<Box|null> $boxes Null is a gap.
      * @param list<string>   $names What the tooltip calls the five values, lowest first.
+     * @param string         $mean  What the key and the tooltip call the mean.
      */
     public function __construct (
-        public array $boxes,
-        public array $names = ['Lowest', 'Lower quartile', 'Median', 'Upper quartile', 'Highest'],
+        public array  $boxes,
+        public array  $names = ['Lowest', 'Lower quartile', 'Median', 'Upper quartile', 'Highest'],
+        public string $mean = 'Mean',
     )
     {
         Check::list ($boxes);
@@ -42,6 +44,11 @@ final readonly class BoxSeries implements CategorySeries
 
     public function reorder (array $order): static
     {
-        return new self (array_map (fn (int $from): ?Box => $this->boxes [$from], $order), $this->names);
+        return new self (array_map (fn (int $from): ?Box => $this->boxes [$from], $order), $this->names, $this->mean);
+    }
+
+    public function hasMean (): bool
+    {
+        return array_any ($this->boxes, static fn (?Box $box): bool => $box?->mean !== null);
     }
 }

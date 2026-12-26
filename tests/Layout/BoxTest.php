@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 use Phinor\Chart\Axis\ValueAxis;
 use Phinor\Chart\Chart;
+use Phinor\Chart\Drawing\Anchor;
 use Phinor\Chart\Drawing\Drawing;
 use Phinor\Chart\Drawing\Line;
-use Phinor\Chart\Drawing\Point;
-use Phinor\Chart\Drawing\Polygon;
-use Phinor\Chart\Drawing\Polyline;
 use Phinor\Chart\Drawing\Rect;
 use Phinor\Chart\Drawing\Text;
 use Phinor\Chart\Layout\ChartLayout;
@@ -18,6 +16,7 @@ use Phinor\Chart\ReferenceLine;
 use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\Box;
 use Phinor\Chart\Series\BoxSeries;
+use Phinor\Chart\SeriesLabels;
 use Phinor\Chart\Size;
 
 function boxes (?Box ...$boxes): Chart
@@ -32,81 +31,152 @@ function boxDrawing (Chart $chart, int $width = 760): Drawing
     return ChartLayout::draw ($chart, new Size ($width, 340));
 }
 
-test ('lines mark the five values on the scale of the axis', function (): void
+/** The place on the axis, from 0 to 100. */
+function placeOf (Drawing $drawing, float $x): float
+{
+    return round (100 * ($x - $drawing->plot->left) / $drawing->plot->width (), 2);
+}
+
+/** @return array{float, float} Where a text starts and ends. */
+function spanOf (Text $text): array
+{
+    $width = TextMeasure::width ($text->text, $text->size, $text->bold);
+    $from  = $text->at->x - ($text->anchor === Anchor::End ? $width : 0);
+
+    return [$from, $from + $width];
+}
+
+test ('the bar runs from the lowest value to the highest, in four colours', function (): void
 {
     $drawing = boxDrawing (boxes (new Box (20, 40, 50, 60, 90)));
-    $plot    = $drawing->plot;
-    $shares  = array_map (static fn (Line $line): float => round (($line->from->x - $plot->left) / $plot->width (), 4), shapesOf ($drawing, Line::class, 'box-line'));
+    $bars    = shapesOf ($drawing, Rect::class, 'bar');
 
-    expect ($shares)->toBe ([0.2, 0.4, 0.5, 0.6, 0.9])
-        ->and (textsOf ($drawing, 'box-value'))->toBe (['20', '40', '50', '60', '90'])
-        ->and (textsOf ($drawing, 'tick'))->toBe (['0%', '100%']);
-});
-
-test ('the quarters run from red to green and touch each other', function (): void
-{
-    $drawing  = boxDrawing (boxes (new Box (20, 40, 50, 60, 90)));
-    $lines    = shapesOf ($drawing, Line::class, 'box-line');
-    $quarters = shapesOf ($drawing, Polygon::class, 'box-quarter');
-
-    expect (array_column ($quarters, 'fill'))->toBe (Palette::BANDS);
-    foreach ($quarters as $index => $quarter)
+    expect (array_column ($bars, 'fill'))->toBe (Palette::BANDS)
+        ->and (placeOf ($drawing, $bars [0]->x))->toBe (20.0)
+        ->and (placeOf ($drawing, $bars [3]->x + $bars [3]->width))->toBe (90.0)
+        ->and (array_map (static fn (Rect $bar): array => [$bar->radiusLeft > 0, $bar->radiusRight > 0], $bars))->toBe ([[true, false], [false, false], [false, false], [false, true]]);
+    foreach ([40.0, 50.0, 60.0] as $index => $value)
     {
-        $x = array_column ($quarter->points, 'x');
-        expect (min ($x))->toBe ($lines [$index]->from->x)->and (max ($x))->toBe ($lines [$index + 1]->from->x);
+        expect ($bars [$index + 1]->x - $bars [$index]->x - $bars [$index]->width)->toEqualWithDelta (2, 0.01)
+            ->and (placeOf ($drawing, $bars [$index + 1]->x - 1))->toBe ($value);
     }
 });
 
-test ('a quarter at the end of the axis stays inside the round end', function (): void
+test ('the lowest and highest values stand beside the bar and the others inside it', function (): void
 {
-    $drawing = boxDrawing (boxes (new Box (0, 0.5, 50, 99.5, 100)));
-    $first   = shapesOf ($drawing, Polygon::class, 'box-quarter') [0];
-    $edge    = shapesOf ($drawing, Polyline::class, 'box-outline') [0]->points;
-    $lines   = shapesOf ($drawing, Line::class, 'box-line');
-    $tall    = max (array_column ($edge, 'y')) - min (array_column ($edge, 'y'));
+    $drawing = boxDrawing (boxes (new Box (20, 40, 50, 60, 90)));
 
-    expect (max (array_column ($first->points, 'y')) - min (array_column ($first->points, 'y')))->toBeLessThan ($tall - 1)
-        ->and ($lines)->toHaveCount (3)
-        ->and ($lines [0]->to->y - $lines [0]->from->y)->toBeLessThan ($tall - 1)
-        ->and ($lines [1]->to->y - $lines [1]->from->y)->toEqualWithDelta ($tall, 0.01);
+    expect (textsOf ($drawing, 'value'))->toBe (['20', '90'])
+        ->and (textsOf ($drawing, 'box-value'))->toBe (['50', '40', '60'])
+        ->and (textsOf ($drawing, 'category'))->toBe (['0', '20', '40', '60', '80', '100%']);
 });
 
-test ('a value at the end of the axis stays clear of the round end', function (float $highest, float $most): void
+test ('the mean is a line with a key, and only where it is given', function (): void
 {
-    $chart   = new Chart ('Marks', new ValueAxis (0, $most))->add (new BoxSeries ([new Box (0, 0, 0, 0, $highest)]));
-    $drawing = boxDrawing ($chart);
-    $text    = shapesOf ($drawing, Text::class, 'box-value') [0];
-    $edge    = array_filter (shapesOf ($drawing, Polyline::class, 'box-outline') [0]->points, static fn (Point $point): bool => $point->x >= $text->at->x);
-    $half    = TextMeasure::width ($text->text, $text->size) / 2;
+    $drawing = boxDrawing (boxes (new Box (20, 40, 50, 60, 90, mean: 55.5), new Box (20, 40, 50, 60, 90)));
+    $lines   = shapesOf ($drawing, Line::class, 'mean');
 
-    expect ($text->at->y - $half)->toBeGreaterThan (min (array_column ($edge, 'y')));
-})->with ([[100.0, 100.0], [123456.75, 123456.75]]);
+    expect ($lines)->toHaveCount (1)
+        ->and (placeOf ($drawing, $lines [0]->from->x))->toBe (55.5)
+        ->and (textsOf ($drawing, 'mean-value'))->toBe (['55.5'])
+        ->and (textsOf ($drawing, 'key'))->toBe (['Mean']);
 
-test ('a value without room before its line is left out, but the tooltip has all five', function (): void
-{
-    $drawing = boxDrawing (boxes (new Box (0, 68, 68, 69, 87)));
-    $hover   = shapesOf ($drawing, Rect::class, 'hit') [0]->hover;
-
-    expect (textsOf ($drawing, 'box-value'))->toBe (['68', '87'])
-        ->and (shapesOf ($drawing, Polygon::class, 'box-quarter'))->toHaveCount (3)
-        ->and ($hover?->heading)->toBe ('Class 0')
-        ->and (array_column ($hover->rows ?? [], 'name'))->toBe (['Highest', 'Upper quartile', 'Median', 'Lower quartile', 'Lowest'])
-        ->and (array_column ($hover->rows ?? [], 'value'))->toBe (['87%', '69%', '68%', '68%', '0%']);
+    $without = boxDrawing (boxes (new Box (20, 40, 50, 60, 90)));
+    expect (shapesOf ($without, Line::class, 'mean'))->toBe ([])->and (textsOf ($without, 'key'))->toBe ([]);
 });
 
-test ('the tooltip can use other names', function (): void
+test ('the key can be turned off', function (): void
 {
-    $chart = new Chart ('Punte')->categories (['Klas'])->add (new BoxSeries ([new Box (1, 2, 3, 4, 5)], ['Laagste', 'Onderste kwartiel', 'Mediaan', 'Boonste kwartiel', 'Hoogste']));
-
-    expect (shapesOf (boxDrawing ($chart), Rect::class, 'hit') [0]->hover?->text ())->toBe ("Klas\nHoogste: 5\nBoonste kwartiel: 4\nMediaan: 3\nOnderste kwartiel: 2\nLaagste: 1");
+    expect (textsOf (boxDrawing (boxes (new Box (1, 2, 3, 4, 5, mean: 3))->labels (SeriesLabels::None)), 'key'))->toBe ([]);
 });
 
-test ('null has an empty bar', function (): void
+test ('numbers inside a bar touch neither each other nor the lines', function (int $width): void
+{
+    $data = [
+        new Box (29, 64, 78, 87, 100, mean: 74.2),
+        new Box (76, 86, 96, 98, 100, mean: 92.1),
+        new Box (31, 57, 68, 69, 87, mean: 65),
+        new Box (0, 0, 50, 100, 100, mean: 50),
+        new Box (69, 78, 81, 87, 96, mean: 81.6),
+        new Box (10, 40, 50, 60, 90, mean: 50.4),
+        new Box (10, 40, 50, 60, 90, mean: 49.6),
+    ];
+    foreach ($data as $box)
+    {
+        $drawing = boxDrawing (boxes ($box), $width);
+        $spans   = array_map (spanOf (...), [...shapesOf ($drawing, Text::class, 'box-value'), ...shapesOf ($drawing, Text::class, 'mean-value'), ...shapesOf ($drawing, Text::class, 'value')]);
+        $lines   = [
+            ...array_map (static fn (Rect $bar): float => $bar->x, shapesOf ($drawing, Rect::class, 'bar')),
+            ...array_map (static fn (Line $line): float => $line->from->x, shapesOf ($drawing, Line::class, 'mean')),
+        ];
+        usort ($spans, static fn (array $a, array $b): int => $a [0] <=> $b [0]);
+        foreach ($spans as $index => [$from, $to])
+        {
+            expect ($from)->toBeGreaterThan ($spans [$index - 1] [1] ?? 0);
+            foreach ($lines as $x)
+            {
+                expect ($x <= $from - 1 || $x >= $to + 1)->toBeTrue ();
+            }
+        }
+        expectTextInside ($drawing);
+    }
+})->with ([360, 760, 1100]);
+
+test ('a median just after the mean still shows its number', function (): void
+{
+    expect (textsOf (boxDrawing (boxes (new Box (10, 40, 50, 70, 90, mean: 49.5))), 'box-value'))->toContain ('50');
+});
+
+test ('a bar at the start of the axis leaves room for its number', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (0, 40, 50, 60, 90)));
+    $name    = shapesOf ($drawing, Text::class, 'row-name') [0];
+
+    expect (spanOf (shapesOf ($drawing, Text::class, 'value') [0]) [0])->toBeGreaterThan (spanOf ($name) [1] + 4);
+});
+
+test ('quarters without width are left out, and the ends stay round', function (): void
+{
+    $bars = shapesOf (boxDrawing (boxes (new Box (40, 40, 50, 60, 60))), Rect::class, 'bar');
+
+    expect ($bars)->toHaveCount (2)->and ($bars [0]->radiusLeft)->toBeGreaterThan (0.0)->and ($bars [1]->radiusRight)->toBeGreaterThan (0.0);
+});
+
+test ('a bar whose values are all the same can be seen', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (50, 50, 50, 50, 50, mean: 50)));
+
+    expect (shapesOf ($drawing, Rect::class, 'bar') [0]->width)->toBe (3.0)
+        ->and (textsOf ($drawing, 'value'))->toBe (['50', '50'])
+        ->and (textsOf ($drawing, 'box-value'))->toBe ([]);
+});
+
+test ('the tooltip has every value, and the mean last', function (): void
+{
+    $rows = shapesOf (boxDrawing (boxes (new Box (0, 68, 68, 69, 87, mean: 66.4))), Rect::class, 'hit') [0]->hover->rows ?? [];
+
+    expect (array_column ($rows, 'name'))->toBe (['Highest', 'Upper quartile', 'Median', 'Lower quartile', 'Lowest', 'Mean'])
+        ->and (array_column ($rows, 'value'))->toBe (['87%', '69%', '68%', '68%', '0%', '66.4%']);
+});
+
+test ('the tooltip and the key can use other names', function (): void
+{
+    $chart = new Chart ('Punte')->categories (['Klas'])->add (new BoxSeries (
+        [new Box (1, 2, 3, 4, 5, mean: 3)],
+        ['Laagste', 'Onderste kwartiel', 'Mediaan', 'Boonste kwartiel', 'Hoogste'],
+        'Gemiddeld',
+    ));
+
+    expect (shapesOf (boxDrawing ($chart), Rect::class, 'hit') [0]->hover?->text ())->toBe ("Klas\nHoogste: 5\nBoonste kwartiel: 4\nMediaan: 3\nOnderste kwartiel: 2\nLaagste: 1\nGemiddeld: 3")
+        ->and (textsOf (boxDrawing ($chart), 'key'))->toBe (['Gemiddeld']);
+});
+
+test ('null is a gap', function (): void
 {
     $drawing = boxDrawing (boxes (null, new Box (1, 2, 3, 4, 5)));
 
-    expect (shapesOf ($drawing, Polyline::class, 'box-outline'))->toHaveCount (2)
-        ->and (shapesOf ($drawing, Line::class, 'box-line'))->toHaveCount (5)
+    expect (textsOf ($drawing, 'row-name'))->toBe (['Class 0', 'Class 1'])
+        ->and (shapesOf ($drawing, Rect::class, 'hit'))->toHaveCount (1)
         ->and (boxes (null)->isEmpty ())->toBeTrue ()
         ->and (boxes (null, new Box (1, 2, 3, 4, 5))->isEmpty ())->toBeFalse ();
 });
@@ -123,23 +193,21 @@ test ('long labels, long values and a title stay inside the picture', function (
     $chart = new Chart ('Pay', new ValueAxis (title: 'Rand each month', unit: ' rand'))
         ->categories (['Everybody who answered the question about their pay', 'Nobody'])
         ->add (new BoxSeries ([new Box (-1234.25, 45000.5, 61234.75, 80000, 123456.75, emphasis: true), null]));
-    $drawing = boxDrawing ($chart, $width);
-    $edge    = array_column (shapesOf ($drawing, Polyline::class, 'box-outline') [0]->points, 'y');
 
-    expectTextInside ($drawing);
-    expect (max ($edge) - min ($edge))->toBeGreaterThan (45);
+    expectTextInside (boxDrawing ($chart, $width));
 })->with ([360, 760]);
 
 test ('a chart without categories can be drawn', function (): void
 {
-    expect (shapesOf (boxDrawing (boxes ()), Polyline::class))->toBe ([]);
+    expect (shapesOf (boxDrawing (boxes ()), Rect::class, 'bar'))->toBe ([]);
 });
 
 test ('the rows can be put in another order', function (): void
 {
     [$first, $second] = [new Box (1, 2, 3, 4, 5), new Box (2, 3, 4, 5, 6)];
+    $sorted           = new BoxSeries ([$first, $second], mean: 'Gemiddeld')->reorder ([1, 0]);
 
-    expect (new BoxSeries ([$first, $second])->reorder ([1, 0])->boxes)->toBe ([$second, $first]);
+    expect ($sorted->boxes)->toBe ([$second, $first])->and ($sorted->mean)->toBe ('Gemiddeld');
 });
 
 test ('wrong boxes are refused', function (Closure $make, string $message): void
@@ -148,6 +216,7 @@ test ('wrong boxes are refused', function (Closure $make, string $message): void
 })->with ([
     'the wrong order'  => [static fn (): Box => new Box (1, 3, 2, 4, 5), 'from the lowest to the highest'],
     'not a number'     => [static fn (): Box => new Box (1, 2, NAN, 4, 5), 'finite'],
+    'a mean outside'   => [static fn (): Box => new Box (1, 2, 3, 4, 5, mean: 6), 'mean'],
     'four names'       => [static fn (): BoxSeries => new BoxSeries ([], ['a', 'b', 'c', 'd']), 'five names'],
     'another series'   => [static fn (): Chart => boxes (null)->add (new BarSeries ('n', [1])), 'cannot share'],
     'a reference line' => [static fn (): Chart => boxes (null)->reference (new ReferenceLine (50, 'Pass')), 'reference lines'],
@@ -155,5 +224,5 @@ test ('wrong boxes are refused', function (Closure $make, string $message): void
 
 test ('the sample of boxes', function (): void
 {
-    expectSample ('boxes', boxes (new Box (29, 64, 78, 87, 100, emphasis: true), new Box (31, 57, 68, 69, 87), null)->toSvg (new Size (760, 340)));
+    expectSample ('boxes', boxes (new Box (29, 64, 78, 87, 100, mean: 74.2, emphasis: true), new Box (31, 57, 68, 69, 87), null)->toSvg (new Size (760, 340)));
 });
