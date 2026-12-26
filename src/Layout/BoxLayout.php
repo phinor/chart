@@ -64,7 +64,7 @@ final class BoxLayout
      */
     private const float MEAN_OUT = 3;
 
-    private const float DOT = 4;
+    private const float DOT = 4.5;
 
     private const float END_SIZE = 12;
 
@@ -129,7 +129,7 @@ final class BoxLayout
             array_push ($rows, ...$name->shapes (self::EDGE, $y + ($height - $name->height) / 2));
             if ($box !== null)
             {
-                array_push ($rows, ...self::bar ($chart->y, $box, $scale, $y + ($height - self::BAR) / 2));
+                array_push ($rows, ...self::bar ($chart->y, $box, $scale, $y + ($height - self::BAR) / 2, $left - self::LABEL_GAP + self::INSIDE_GAP, $size->width - self::EDGE));
                 $rows [] = new Rect ($left, $y, $right - $left, $height, null, class: 'hit', hover: self::hover ($chart->y, $series, $box, $label, new Point ($scale->at ($box->median), $y + $height / 2)));
             }
             $y += $height;
@@ -180,19 +180,19 @@ final class BoxLayout
     }
 
     /**
-     * The red of an outlier below the bar.
+     * The colour of an outlier below the bar, which is that of the lowest quarter.
      */
     private static function below (): string
     {
-        return Palette::SERIES [7];
+        return Palette::BANDS [0];
     }
 
     /**
-     * The green of an outlier above the bar.
+     * The colour of an outlier above the bar, which is that of the highest quarter.
      */
     private static function above (): string
     {
-        return Palette::SERIES [5];
+        return Palette::BANDS [3];
     }
 
     private static function dot (float $x, float $y, string $colour, string $class): Circle
@@ -213,9 +213,12 @@ final class BoxLayout
     }
 
     /**
+     * @param float $least Where the texts of the row may start.
+     * @param float $most  Where they must end.
+     *
      * @return list<Shape>
      */
-    private static function bar (ValueAxis $axis, Box $box, LinearScale $scale, float $top): array
+    private static function bar (ValueAxis $axis, Box $box, LinearScale $scale, float $top, float $least, float $most): array
     {
         $x      = array_map ($scale->at (...), $box->values ());
         $middle = $top + self::BAR / 2;
@@ -267,7 +270,63 @@ final class BoxLayout
             }
         }
 
-        return [...$out, ...self::inside ($axis, $box, $within, $scale, $middle), ...$numbers];
+        return [...$out, ...self::inside ($axis, $box, $within, $scale, $middle), ...$numbers, ...self::outlierLabels ($axis, $box, $numbers, $scale, $middle, $least, $most)];
+    }
+
+    /**
+     * The value of each outlier in parentheses: beside its dot on the side away from the bar, or else on the other side,
+     * under it, above it, or nowhere.
+     *
+     * @param list<Text> $numbers The numbers beside the ends of the bar.
+     *
+     * @return list<Text>
+     */
+    private static function outlierLabels (ValueAxis $axis, Box $box, array $numbers, LinearScale $scale, float $middle, float $least, float $most): array
+    {
+        // What each thing in the row covers: its left, top, right and bottom, with the top and bottom measured from the middle.
+        $covered = [[$scale->at ($box->lowest), -self::BAR / 2, $scale->at ($box->highest), self::BAR / 2]];
+        if ($box->mean !== null)
+        {
+            $covered [] = [$scale->at ($box->mean), -self::BAR / 2 - self::MEAN_OUT, $scale->at ($box->mean), self::BAR / 2 + self::MEAN_OUT];
+        }
+        foreach ([...$box->below, ...$box->above] as $value)
+        {
+            $covered [] = [$scale->at ($value) - self::DOT, -self::DOT, $scale->at ($value) + self::DOT, self::DOT];
+        }
+        foreach ($numbers as $number)
+        {
+            $width      = TextMeasure::width ($number->text, $number->size, $number->bold);
+            $left       = $number->at->x - ($number->anchor === Anchor::End ? $width : 0);
+            $covered [] = [$left, -5, $left + $width, 5];
+        }
+
+        $out = [];
+        foreach ([[array_unique ($box->below), -1], [array_reverse (array_unique ($box->above)), 1]] as [$values, $side])
+        {
+            foreach ($values as $value)
+            {
+                $text   = '(' . $axis->number ($value) . ')';
+                $width  = TextMeasure::width ($text, self::INSIDE_SIZE);
+                $at     = $scale->at ($value);
+                $beside = self::DOT + self::CLEAR + 0.01;
+                $before = [$at - $beside, 4, Anchor::End];
+                $after  = [$at + $beside, 4, Anchor::Start];
+                foreach ([...($side < 0 ? [$before, $after] : [$after, $before]), [$at, 14.5, Anchor::Middle], [$at, -7.5, Anchor::Middle]] as [$x, $baseline, $anchor])
+                {
+                    $left  = $x - $width * match ($anchor) { Anchor::Start => 0, Anchor::Middle => 0.5, Anchor::End => 1 };
+                    $place = [$left, $baseline - 8, $left + $width, $baseline + 2.5];
+                    $clear = array_all ($covered, static fn (array $one): bool => $one [2] + self::CLEAR <= $place [0] || $one [0] - self::CLEAR >= $place [2] || $one [3] <= $place [1] || $one [1] >= $place [3]);
+                    if ($clear && $left >= $least && $left + $width <= $most)
+                    {
+                        $out []     = new Text (new Point ($x, $middle + $baseline), $text, self::INSIDE_SIZE, Palette::MUTED, $anchor, class: 'outlier-value', italic: true);
+                        $covered [] = $place;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $out;
     }
 
     private static function meanLine (float $x, float $top, float $bottom, string $class): Line

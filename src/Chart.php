@@ -123,12 +123,13 @@ final readonly class Chart
     /**
      * The chart as a PNG file, for a program that cannot show SVG.
      *
-     * @param string      $font     The path of a TrueType font.
-     * @param string|null $boldFont The path of its bold version.
+     * @param string      $font       The path of a TrueType font.
+     * @param string|null $boldFont   The path of its bold version.
+     * @param string|null $italicFont The path of its italic version, which only the labels of outliers use.
      */
-    public function toPng (Size $size, string $font, ?string $boldFont = null): string
+    public function toPng (Size $size, string $font, ?string $boldFont = null, ?string $italicFont = null): string
     {
-        return PngWriter::write (ChartLayout::draw ($this, $size), $font, $boldFont);
+        return PngWriter::write (ChartLayout::draw ($this, $size), $font, $boldFont, italicFont: $italicFont);
     }
 
     /**

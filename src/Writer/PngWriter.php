@@ -35,20 +35,21 @@ final readonly class PngWriter
      */
     private const int CORNER_STEPS = 8;
 
-    private function __construct (private GdImage $image, private string $font, private string $boldFont, private int $scale) {}
+    private function __construct (private GdImage $image, private string $font, private string $boldFont, private string $italicFont, private int $scale) {}
 
     /**
-     * @param string      $font     The path of a TrueType font.
-     * @param string|null $boldFont The path of its bold version. Without it, bold text is drawn in the first font.
-     * @param int         $scale    How many times larger the picture is drawn before it is made smaller.
+     * @param string      $font       The path of a TrueType font.
+     * @param string|null $boldFont   The path of its bold version. Without it, bold text is drawn in the first font.
+     * @param int         $scale      How many times larger the picture is drawn before it is made smaller.
+     * @param string|null $italicFont The path of its italic version. Without it, italic text is drawn in the first font.
      */
-    public static function write (Drawing $drawing, string $font, ?string $boldFont = null, int $scale = 3): string
+    public static function write (Drawing $drawing, string $font, ?string $boldFont = null, int $scale = 3, ?string $italicFont = null): string
     {
         if (!function_exists ('imagettftext'))
         {
             throw new RuntimeException ('PNG charts need the GD extension with FreeType.');
         }
-        foreach ([$font, $boldFont ?? $font] as $file)
+        foreach ([$font, $boldFont ?? $font, $italicFont ?? $font] as $file)
         {
             if (!is_file ($file) || !is_readable ($file) || @imagettfbbox (10, 0, $file, 'A') === false)
             {
@@ -59,7 +60,7 @@ final readonly class PngWriter
         $width  = max (1, (int) round ($drawing->size->width));
         $height = max (1, (int) round ($drawing->size->height));
         $large  = self::canvas ($width * $scale, $height * $scale);
-        $writer = new self ($large, $font, $boldFont ?? $font, $scale);
+        $writer = new self ($large, $font, $boldFont ?? $font, $italicFont ?? $font, $scale);
         foreach ($drawing->shapes as $shape)
         {
             $writer->shape ($shape);
@@ -266,7 +267,12 @@ final readonly class PngWriter
 
     private function text (Text $text): void
     {
-        $font   = $text->bold ? $this->boldFont : $this->font;
+        $font   = match (true)
+        {
+            $text->bold   => $this->boldFont,
+            $text->italic => $this->italicFont,
+            default       => $this->font,
+        };
         $size   = $text->size * self::POINTS_PER_PIXEL * $this->scale;
         $words  = mb_scrub ($text->text, 'UTF-8');
         $box    = imagettfbbox ($size, 0, $font, $words);

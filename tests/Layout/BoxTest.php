@@ -42,7 +42,7 @@ function placeOf (Drawing $drawing, float $x): float
 function spanOf (Text $text): array
 {
     $width = TextMeasure::width ($text->text, $text->size, $text->bold);
-    $from  = $text->at->x - ($text->anchor === Anchor::End ? $width : 0);
+    $from  = $text->at->x - $width * match ($text->anchor) { Anchor::Start => 0, Anchor::Middle => 0.5, Anchor::End => 1 };
 
     return [$from, $from + $width];
 }
@@ -180,7 +180,7 @@ test ('outliers are red dots below the bar and green dots above it, and the rest
     $dots    = shapesOf ($drawing, Circle::class, 'outlier');
 
     expect (array_map (static fn (Circle $dot): float => placeOf ($drawing, $dot->centre->x), $dots))->toBe ([5.0, 10.0, 95.0])
-        ->and (array_column ($dots, 'fill'))->toBe ([Palette::SERIES [7], Palette::SERIES [7], Palette::SERIES [5]])
+        ->and (array_column ($dots, 'fill'))->toBe ([Palette::BANDS [0], Palette::BANDS [0], Palette::BANDS [3]])
         ->and (textsOf ($drawing, 'value'))->toBe (['20', '80'])
         ->and (textsOf ($drawing, 'key'))->toBe (['Outliers'])
         ->and (shapesOf ($drawing, Circle::class, 'key-mark'))->toHaveCount (2);
@@ -199,6 +199,54 @@ test ('an outlier close to the bar moves the number of that end inside', functio
 
     expect (textsOf ($drawing, 'value'))->toBe (['80'])->and (textsOf ($drawing, 'box-value'))->toBe (['20', '50', '40', '60']);
 });
+
+test ('each outlier has its value in grey italics, on the side away from the bar where it fits', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (30, 40, 50, 60, 70, outliers: [10, 10, 20.5, 90])));
+    $labels  = shapesOf ($drawing, Text::class, 'outlier-value');
+    $dots    = shapesOf ($drawing, Circle::class, 'outlier');
+
+    expect (array_column ($labels, 'text'))->toBe (['(10)', '(20.5)', '(90)'])
+        ->and (array_unique (array_column ($labels, 'fill')))->toBe ([Palette::MUTED])
+        ->and (array_unique (array_column ($labels, 'italic')))->toBe ([true])
+        ->and (spanOf ($labels [0]) [1])->toBeLessThan ($dots [0]->centre->x)
+        ->and (spanOf ($labels [2]) [0])->toBeGreaterThan ($dots [3]->centre->x);
+});
+
+test ('labels of outliers that are close together go to other sides', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (40, 45, 50, 55, 60, outliers: [84, 87, 90])));
+    $labels  = shapesOf ($drawing, Text::class, 'outlier-value');
+
+    expect (array_column ($labels, 'text'))->toBe (['(90)', '(87)', '(84)'])
+        ->and ($labels [1]->at->y)->toBeGreaterThan ($labels [0]->at->y + 8);
+});
+
+test ('labels of outliers touch nothing and stay inside the picture', function (int $width): void
+{
+    foreach ([[0, 1, 2, 3, 97, 98, 99, 100], [5, 9, 14, 26, 29, 71, 80, 85], [27, 28, 29, 71, 72, 73]] as $outliers)
+    {
+        $drawing = boxDrawing (boxes (new Box (30, 45, 50, 60, 70, mean: 52, outliers: $outliers)), $width);
+        $dots    = shapesOf ($drawing, Circle::class, 'outlier');
+        $labels  = shapesOf ($drawing, Text::class, 'outlier-value');
+        $others  = [...shapesOf ($drawing, Text::class, 'value'), ...shapesOf ($drawing, Text::class, 'row-name')];
+        foreach ($labels as $index => $label)
+        {
+            [$from, $to] = spanOf ($label);
+            foreach ($dots as $dot)
+            {
+                $level = abs ($label->at->y - 4 - $dot->centre->y) < 1;
+                expect (!$level || $to <= $dot->centre->x - $dot->radius || $from >= $dot->centre->x + $dot->radius)->toBeTrue ();
+            }
+            foreach ([...$others, ...array_slice ($labels, $index + 1)] as $other)
+            {
+                [$start, $end] = spanOf ($other);
+                expect (abs ($label->at->y - $other->at->y) >= 8 || $to <= $start || $from >= $end)->toBeTrue ();
+            }
+        }
+        expectTextInside ($drawing);
+    }
+})->with ([360, 760]);
 
 test ('no outlier touches a number', function (int $width): void
 {

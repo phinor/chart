@@ -34,6 +34,8 @@ file_put_contents ('progress.svg', $chart->toSvg (new Size (860, 350)));
 file_put_contents ('progress.png', $chart->toPng (new Size (860, 350), 'fonts/arial.ttf', 'fonts/arialbd.ttf'));
 ```
 
+`toPng ()` also takes the path of an italic font, for the labels of outliers. Without it, they are upright.
+
 A `Chart` never changes. Each method returns a changed copy. `null` is a gap. The title is read out by screen readers; it is not drawn.
 
 `php examples/gallery.php build/gallery` writes a page with every kind of chart.
@@ -113,11 +115,12 @@ new Chart ('Marks in each class', ValueAxis::percentage ())
 
 A `Box` holds the lowest value, the lower quartile, the median, the upper quartile and the highest value, in that order.
 Its bar runs from the lowest value to the highest, and `Palette::BANDS` colours the quarters. `mean` is optional; it adds a
-dark line. `outliers` is an array of values, in any order: those below the lowest value are red dots, those above the
-highest are green dots, and the rest are ignored. The key explains the line and the dots. `emphasis` makes the label bold. `null` is a gap.
+dark line. `outliers` is an array of values, in any order: those below the lowest value are dots in the colour of
+the lowest quarter, those above the highest are dots in the colour of the highest quarter, and the rest are ignored. The
+key explains the line and the dots. `emphasis` makes the label bold. `null` is a gap.
 
-Work out the quartiles and outliers yourself, because there is more than one way to do it. A number of a bar is left out
-where it has no room; the tooltip always has them all, and the outliers. `BoxSeries` takes other names for the tooltip and the key. The chart has one
+Work out the quartiles and outliers yourself, because there is more than one way to do it. A number is left out where it
+has no room; the tooltip always has them all. `BoxSeries` takes other names for the tooltip and the key. The chart has one
 box series and nothing else.
 
 ### Bars of different widths

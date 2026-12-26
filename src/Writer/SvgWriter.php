@@ -82,6 +82,7 @@ final class SvgWriter
                 'font-size'   => self::number ($shape->size),
                 'text-anchor' => $shape->anchor->value,
                 'font-weight' => $shape->bold ? 'bold' : null,
+                'font-style'  => $shape->italic ? 'italic' : null,
                 'transform'   => $shape->upright ? 'rotate(-90 ' . self::number ($shape->at->x) . ' ' . self::number ($shape->at->y) . ')' : null,
             ], $shape->fill, content: self::escape ($shape->text)),
             default                    => throw new LogicException ('Unknown shape ' . $shape::class),

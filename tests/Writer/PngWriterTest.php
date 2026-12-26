@@ -159,3 +159,11 @@ it ('says when a font is missing or is not a font', function (string $font, ?str
     [OPEN_SANS, '/nowhere/bold.ttf'],
     [__FILE__, null],
 ]);
+
+it ('draws italic text in the italic font, or in the first font without one', function (): void
+{
+    $drawing = new Drawing (new Size (60, 30), new PlotArea (0, 0, 60, 30), [new Text (new Point (5, 20), '(48)', 14, '#191919', italic: true)], 'T', Tooltip::Nearest);
+
+    expect (PngWriter::write ($drawing, OPEN_SANS, italicFont: OPEN_SANS_BOLD))->toBe (PngWriter::write ($drawing, OPEN_SANS_BOLD))
+        ->and (PngWriter::write ($drawing, OPEN_SANS))->not->toBe (PngWriter::write ($drawing, OPEN_SANS_BOLD));
+});

@@ -19,6 +19,7 @@ final readonly class Text extends Shape
         public bool   $upright = false,
         string        $class = '',
         ?Hover        $hover = null,
+        public bool   $italic = false,
     )
     {
         parent::__construct ($class, $hover);
