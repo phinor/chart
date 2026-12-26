@@ -13,6 +13,7 @@ use Phinor\Chart\Axis\ValueAxis;
 use Phinor\Chart\Layout\ChartLayout;
 use Phinor\Chart\Series\BandSeries;
 use Phinor\Chart\Series\BarSeries;
+use Phinor\Chart\Series\BoxSeries;
 use Phinor\Chart\Series\CategorySeries;
 use Phinor\Chart\Series\NamedSeries;
 use Phinor\Chart\Series\ProportionSeries;
@@ -206,9 +207,14 @@ final readonly class Chart
         {
             throw new InvalidArgumentException ('Proportion bars cannot share a chart with another series.');
         }
-        if ($shares !== [] || $this->horizontal)
+        $boxes = array_filter ($this->series, static fn (Series $one): bool => $one instanceof BoxSeries);
+        if ($boxes !== [] && count ($this->series) > 1)
         {
-            if (!array_all ($this->series, static fn (Series $one): bool => $one instanceof BarSeries || $one instanceof ProportionSeries))
+            throw new InvalidArgumentException ('Boxes cannot share a chart with another series.');
+        }
+        if ($shares !== [] || $boxes !== [] || $this->horizontal)
+        {
+            if (!array_all ($this->series, static fn (Series $one): bool => $one instanceof BarSeries || $one instanceof ProportionSeries || $one instanceof BoxSeries))
             {
                 throw new InvalidArgumentException ('A horizontal chart can have only bars.');
             }

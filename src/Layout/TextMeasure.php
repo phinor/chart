@@ -63,7 +63,7 @@ final class TextMeasure
      *
      * @return non-empty-list<string>
      */
-    public static function lines (string $text, float $size, float $room, int $most): array
+    public static function lines (string $text, float $size, float $room, int $most, bool $bold = false): array
     {
         $out = [''];
         foreach (explode (' ', mb_scrub ($text, 'UTF-8')) as $word)
@@ -72,13 +72,13 @@ final class TextMeasure
             $long = $out [$last] === ''
                     ? $word
                     : $out [$last] . ' ' . $word;
-            if (self::width ($long, $size) <= $room)
+            if (self::width ($long, $size, $bold) <= $room)
             {
                 $out [$last] = $long;
                 continue;
             }
 
-            foreach (self::pieces ($word, $size, $room) as $piece)
+            foreach (self::pieces ($word, $size, $room, $bold) as $piece)
             {
                 $out [] = $piece;
             }
@@ -90,7 +90,7 @@ final class TextMeasure
 
         return count ($out) <= $most
                ? $out
-               : [...array_slice ($out, 0, $most - 1), self::fit (implode (' ', array_slice ($out, $most - 1)), $size, $room)];
+               : [...array_slice ($out, 0, $most - 1), self::fit (implode (' ', array_slice ($out, $most - 1)), $size, $room, $bold)];
     }
 
     /**
@@ -98,13 +98,13 @@ final class TextMeasure
      *
      * @return non-empty-list<string>
      */
-    private static function pieces (string $word, float $size, float $room): array
+    private static function pieces (string $word, float $size, float $room, bool $bold): array
     {
         $out = [''];
         foreach (mb_str_split ($word, 1, 'UTF-8') as $character)
         {
             $last = array_key_last ($out);
-            if ($out [$last] === '' || self::width ($out [$last] . $character, $size) <= $room)
+            if ($out [$last] === '' || self::width ($out [$last] . $character, $size, $bold) <= $room)
             {
                 $out [$last] .= $character;
             }

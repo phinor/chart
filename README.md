@@ -1,6 +1,6 @@
 # phinor/chart
 
-Draws line, area, bar, horizontal bar, proportion bar, combination, variable-width bar and scatter charts in PHP. One description of a chart gives:
+Draws line, area, bar, horizontal bar, proportion bar, box-and-whisker, combination, variable-width bar and scatter charts in PHP. One description of a chart gives:
 
 - SVG for a web page, with tooltips and a second drawing for narrow screens
 - SVG for print, which mPDF and wkhtmltopdf both draw correctly
@@ -98,6 +98,26 @@ lines.
 Each category has a bar of the full width, divided by the share of each part. Give the counts; the chart works out the
 percentages. The parts are in order, and their colours run from light to dark. There can be up to 11. The chart has one
 proportion series and nothing else.
+
+### Box-and-whisker bars
+
+```php
+new Chart ('Marks in each class', ValueAxis::percentage ())
+    ->categories (['Overall', 'Grade 11 A', 'Grade 11 B'])
+    ->add (new BoxSeries ([
+        new Box (29, 64, 78, 87, 100, emphasis: true),
+        new Box (33, 56, 60, 73, 78),
+        null,
+    ]));
+```
+
+Each category has a bar as long as the axis. A `Box` holds the lowest value, the lower quartile, the median, the upper
+quartile and the highest value, in that order. Lines mark the five values, and `Palette::BANDS` colours the quarters
+between them. `emphasis` makes the label bold. `null` leaves the bar empty.
+
+Work out the quartiles yourself, because there is more than one way to do it. A value with too little room before its line
+is left out; the tooltip always has all five. The second argument of `BoxSeries` changes the names in the tooltip. The
+chart has one box series and nothing else.
 
 ### Bars of different widths
 
