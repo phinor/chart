@@ -35,7 +35,7 @@ final readonly class Chart
     /**
      * @param list<Series>        $series
      * @param list<ReferenceLine> $references
-     * @param SeriesLabels|null   $chosenLabels  Null lets the chart choose: a key for two names or more, or for a mean.
+     * @param SeriesLabels|null   $chosenLabels  Null lets the chart choose: a key for two names or more, or for the mean or outliers of boxes.
      * @param Tooltip|null        $chosenTooltip Null lets the chart choose: the whole category for lines and areas.
      * @param bool                $horizontal    Whether the bars lie on their side.
      */
@@ -55,9 +55,9 @@ final readonly class Chart
         $lines  = array_filter ($series, static fn (Series $one): bool => $one instanceof BandSeries || ($one instanceof NamedSeries && !$one instanceof BarSeries));
         $names  = array_filter ($series, static fn (Series $one): bool => $one instanceof NamedSeries || $one instanceof ScatterSeries);
         $shares = array_any ($series, static fn (Series $one): bool => $one instanceof ProportionSeries);
-        $means  = array_any ($series, static fn (Series $one): bool => $one instanceof BoxSeries && $one->hasMean ());
+        $boxKey = array_any ($series, static fn (Series $one): bool => $one instanceof BoxSeries && $one->hasKey ());
 
-        $this->labels  = $chosenLabels ?? ($shares || $means || count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
+        $this->labels  = $chosenLabels ?? ($shares || $boxKey || count ($names) > 1 ? SeriesLabels::Key : SeriesLabels::None);
         $this->tooltip = $chosenTooltip ?? ($lines === [] ? Tooltip::Nearest : Tooltip::WholeCategory);
     }
 

@@ -7,6 +7,7 @@ namespace Phinor\Chart\Layout;
 use Phinor\Chart\Axis\ValueAxis;
 use Phinor\Chart\Chart;
 use Phinor\Chart\Drawing\Anchor;
+use Phinor\Chart\Drawing\Circle;
 use Phinor\Chart\Drawing\Drawing;
 use Phinor\Chart\Drawing\Hover;
 use Phinor\Chart\Drawing\HoverRow;
@@ -25,7 +26,7 @@ use Phinor\Chart\Size;
 
 /**
  * A row for each category, in the style of the horizontal bars. The bar runs from the lowest value to the highest, and its
- * colours are the quarters. The picture is as high as its rows need.
+ * colours are the quarters. Dots beyond its ends are outliers. The picture is as high as its rows need.
  *
  * @internal
  */
@@ -63,6 +64,8 @@ final class BoxLayout
      */
     private const float MEAN_OUT = 3;
 
+    private const float DOT = 4;
+
     private const float END_SIZE = 12;
 
     private const float END_GAP = 6;
@@ -81,7 +84,12 @@ final class BoxLayout
 
     private const float KEY_ROW = 20;
 
-    private const float KEY_TEXT = 12;
+    /**
+     * The distance between the mark of a key entry and its name.
+     */
+    private const float KEY_TEXT = 6;
+
+    private const float KEY_GAP = 18;
 
     /**
      * @param list<string> $labels
@@ -93,7 +101,7 @@ final class BoxLayout
         $boxes  = array_filter ($series->boxes, static fn (?Box $box): bool => $box !== null);
         $lows   = array_map (static fn (Box $box): float => $box->lowest, $boxes);
         $highs  = array_map (static fn (Box $box): float => $box->highest, $boxes);
-        $all    = [...$lows, ...$highs];
+        $all    = array_merge (...array_map (static fn (Box $box): array => $box->range (), array_values ($boxes)));
         $ticks  = Ticks::for ($chart->y, ...($all === [] ? [] : [min ($all), max ($all)]));
         $texts  = ChartLayout::tickTexts ($chart->y, $ticks);
         $bold   = array_map (static fn (?Box $box): bool => $box !== null && $box->emphasis, $series->boxes);
@@ -130,16 +138,66 @@ final class BoxLayout
         $plot       = new PlotArea ($left, self::TOP, $right, $y);
         [$axis, $y] = HorizontalLayout::axis ($chart->y, $ticks, $scale, $plot, $size->width);
         $y         += 6;
-        $key        = [];
-        if ($series->hasMean () && $chart->labels !== SeriesLabels::None)
-        {
-            $short = TextMeasure::fit ($series->mean, self::END_SIZE, $size->width - 2 * self::EDGE - self::KEY_TEXT);
-            $text  = new Text (new Point (self::EDGE + self::KEY_TEXT, $y + 12), $short, self::END_SIZE, Palette::INK, class: 'key');
-            $key   = [self::meanLine (self::EDGE + 3, $y + 1, $y + 15, 'key-mark'), $text, ...FullText::area ($text, $series->mean)];
-            $y    += self::KEY_ROW;
-        }
+        [$key, $y]  = $chart->labels === SeriesLabels::None ? [[], $y] : self::key ($series, $size->width, $y);
 
         return new Drawing (new Size ($size->width, $y), $plot, [...$axis, ...$rows, ...$key], $chart->title, $chart->tooltip);
+    }
+
+    /**
+     * Names the line of the mean and the dots of the outliers, if there are any.
+     *
+     * @return array{list<Shape>, float} The key and where it ends.
+     */
+    private static function key (BoxSeries $series, float $pictureWidth, float $y): array
+    {
+        $dots  = [...($series->hasOutliersBelow () ? [self::below ()] : []), ...($series->hasOutliersAbove () ? [self::above ()] : [])];
+        $items = [
+            ...($series->hasMean () ? [[$series->mean, 6.0, static fn (float $x, float $middle): array => [self::meanLine ($x + 3, $middle - 7, $middle + 7, 'key-mark')]]] : []),
+            ...($dots === [] ? [] : [[
+                $series->outliers,
+                count ($dots) * 10.0,
+                static fn (float $x, float $middle): array => array_map (static fn (string $colour, int $index): Circle => self::dot ($x + 5 + 10 * $index, $middle, $colour, 'key-mark'), $dots, array_keys ($dots)),
+            ]]),
+        ];
+
+        $out = [];
+        $x   = self::EDGE;
+        foreach ($items as [$name, $mark, $draw])
+        {
+            $short = TextMeasure::fit ($name, self::END_SIZE, $pictureWidth - 2 * self::EDGE - $mark - self::KEY_TEXT);
+            $width = $mark + self::KEY_TEXT + TextMeasure::width ($short, self::END_SIZE);
+            if ($x > self::EDGE && $x + $width > $pictureWidth - self::EDGE)
+            {
+                $x  = self::EDGE;
+                $y += self::KEY_ROW;
+            }
+            $text = new Text (new Point ($x + $mark + self::KEY_TEXT, $y + 12), $short, self::END_SIZE, Palette::INK, class: 'key');
+            $out = [...$out, ...$draw ($x, $y + 8), $text, ...FullText::area ($text, $name)];
+            $x += $width + self::KEY_GAP;
+        }
+
+        return [$out, $items === [] ? $y : $y + self::KEY_ROW];
+    }
+
+    /**
+     * The red of an outlier below the bar.
+     */
+    private static function below (): string
+    {
+        return Palette::SERIES [7];
+    }
+
+    /**
+     * The green of an outlier above the bar.
+     */
+    private static function above (): string
+    {
+        return Palette::SERIES [5];
+    }
+
+    private static function dot (float $x, float $y, string $colour, string $class): Circle
+    {
+        return new Circle (new Point ($x, $y), self::DOT, $colour, new Stroke (Palette::SURFACE, 1.5), $class);
     }
 
     /**
@@ -187,12 +245,29 @@ final class BoxLayout
             $out [] = self::meanLine ($scale->at ($box->mean), $top - self::MEAN_OUT, $top + self::BAR + self::MEAN_OUT, 'mean');
         }
 
-        return [
-            ...$out,
-            ...self::inside ($axis, $box, $scale, $middle),
-            new Text (new Point ($x [0] - self::END_GAP, $middle + 4), $axis->number ($box->lowest), self::END_SIZE, Palette::INK, Anchor::End, true, class: 'value'),
-            new Text (new Point ($x [4] + self::END_GAP, $middle + 4), $axis->number ($box->highest), self::END_SIZE, Palette::INK, bold: true, class: 'value'),
-        ];
+        // The numbers of the ends stand beside the bar. Where an outlier is in the way, they go inside it, if they fit.
+        $numbers = $within = [];
+        foreach ([[$box->lowest, $box->below, -1], [$box->highest, $box->above, 1]] as [$value, $outliers, $side])
+        {
+            $dots   = array_map ($scale->at (...), $outliers);
+            $colour = $side < 0 ? self::below () : self::above ();
+            array_push ($out, ...array_map (static fn (float $at): Circle => self::dot ($at, $middle, $colour, 'outlier'), $dots));
+
+            $text = $axis->number ($value);
+            $near = $scale->at ($value) + $side * self::END_GAP;
+            $far  = $near + $side * TextMeasure::width ($text, self::END_SIZE, true);
+            $free = static fn (float $at, float $room): bool => $at <= min ($near, $far) - $room || $at >= max ($near, $far) + $room;
+            if (array_all ($dots, static fn (float $at): bool => $free ($at, self::DOT + self::CLEAR)) && ($box->mean === null || $free ($scale->at ($box->mean), self::CLEAR)))
+            {
+                $numbers [] = new Text (new Point ($near, $middle + 4), $text, self::END_SIZE, Palette::INK, $side < 0 ? Anchor::End : Anchor::Start, true, class: 'value');
+            }
+            else
+            {
+                $within [] = $value;
+            }
+        }
+
+        return [...$out, ...self::inside ($axis, $box, $within, $scale, $middle), ...$numbers];
     }
 
     private static function meanLine (float $x, float $top, float $bottom, string $class): Line
@@ -204,9 +279,11 @@ final class BoxLayout
      * The numbers of the quartiles, the median and the mean. Each stands before its place, or after it if there is clearly
      * more room, or nowhere. The median goes first and the mean last.
      *
+     * @param list<float> $ends The ends of the bar whose numbers have no room beside it. They go before all others.
+     *
      * @return list<Text>
      */
-    private static function inside (ValueAxis $axis, Box $box, LinearScale $scale, float $middle): array
+    private static function inside (ValueAxis $axis, Box $box, array $ends, LinearScale $scale, float $middle): array
     {
         $marks = array_map ($scale->at (...), $box->values ());
         if ($box->mean !== null)
@@ -223,7 +300,7 @@ final class BoxLayout
                 && array_all ($taken, static fn (array $one): bool => $one [1] + self::CLEAR <= $from || $one [0] >= $to + self::CLEAR);
         };
 
-        $values = [[$box->median, false], [$box->lowerQuartile, false], [$box->upperQuartile, false], ...($box->mean === null ? [] : [[$box->mean, true]])];
+        $values = [...array_map (static fn (float $end): array => [$end, false], $ends), [$box->median, false], [$box->lowerQuartile, false], [$box->upperQuartile, false], ...($box->mean === null ? [] : [[$box->mean, true]])];
         foreach ($values as [$value, $bold])
         {
             $text  = $axis->number ($value);
@@ -254,8 +331,12 @@ final class BoxLayout
     {
         $rows = array_map (static fn (float $value, string $name): HoverRow => new HoverRow ($name, $axis->format ($value), '', $at), $box->values (), $series->names);
 
+        $list = static fn (array $outliers): string => implode (', ', array_map ($axis->format (...), $outliers));
+
         return new Hover ($label, [
+            ...($box->above === [] ? [] : [new HoverRow ($series->outliers, $list ($box->above), self::above (), $at)]),
             ...array_reverse ($rows),
+            ...($box->below === [] ? [] : [new HoverRow ($series->outliers, $list ($box->below), self::below (), $at)]),
             ...($box->mean === null ? [] : [new HoverRow ($series->mean, $axis->format ($box->mean), Palette::INK, $at)]),
         ]);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Phinor\Chart\Axis\ValueAxis;
 use Phinor\Chart\Chart;
 use Phinor\Chart\Drawing\Anchor;
+use Phinor\Chart\Drawing\Circle;
 use Phinor\Chart\Drawing\Drawing;
 use Phinor\Chart\Drawing\Line;
 use Phinor\Chart\Drawing\Rect;
@@ -100,6 +101,8 @@ test ('numbers inside a bar touch neither each other nor the lines', function (i
         new Box (69, 78, 81, 87, 96, mean: 81.6),
         new Box (10, 40, 50, 60, 90, mean: 50.4),
         new Box (10, 40, 50, 60, 90, mean: 49.6),
+        new Box (30, 45, 50, 60, 80, mean: 52, outliers: [2, 25, 29, 81, 99]),
+        new Box (50, 50, 50, 50, 50, mean: 44, outliers: [10, 49]),
     ];
     foreach ($data as $box)
     {
@@ -171,6 +174,66 @@ test ('the tooltip and the key can use other names', function (): void
         ->and (textsOf (boxDrawing ($chart), 'key'))->toBe (['Gemiddeld']);
 });
 
+test ('outliers are red dots below the bar and green dots above it, and the rest are ignored', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (20, 40, 50, 60, 80, outliers: [95, 50, 5, 20, 80, 10])));
+    $dots    = shapesOf ($drawing, Circle::class, 'outlier');
+
+    expect (array_map (static fn (Circle $dot): float => placeOf ($drawing, $dot->centre->x), $dots))->toBe ([5.0, 10.0, 95.0])
+        ->and (array_column ($dots, 'fill'))->toBe ([Palette::SERIES [7], Palette::SERIES [7], Palette::SERIES [5]])
+        ->and (textsOf ($drawing, 'value'))->toBe (['20', '80'])
+        ->and (textsOf ($drawing, 'key'))->toBe (['Outliers'])
+        ->and (shapesOf ($drawing, Circle::class, 'key-mark'))->toHaveCount (2);
+});
+
+test ('without values outside the bar there are no dots and no key', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (20, 40, 50, 60, 80, outliers: [20, 50, 80])));
+
+    expect (shapesOf ($drawing, Circle::class))->toBe ([])->and (textsOf ($drawing, 'key'))->toBe ([]);
+});
+
+test ('an outlier close to the bar moves the number of that end inside', function (): void
+{
+    $drawing = boxDrawing (boxes (new Box (20, 40, 50, 60, 80, outliers: [18])));
+
+    expect (textsOf ($drawing, 'value'))->toBe (['80'])->and (textsOf ($drawing, 'box-value'))->toBe (['20', '50', '40', '60']);
+});
+
+test ('no outlier touches a number', function (int $width): void
+{
+    foreach (range (0, 29) as $outlier)
+    {
+        $drawing = boxDrawing (boxes (new Box (30, 45, 50, 60, 70, outliers: [$outlier, 100 - $outlier])), $width);
+        foreach (shapesOf ($drawing, Circle::class, 'outlier') as $dot)
+        {
+            foreach ([...shapesOf ($drawing, Text::class, 'value'), ...shapesOf ($drawing, Text::class, 'box-value'), ...shapesOf ($drawing, Text::class, 'row-name')] as $text)
+            {
+                [$from, $to] = spanOf ($text);
+                expect ($dot->centre->x + $dot->radius <= $from || $dot->centre->x - $dot->radius >= $to)->toBeTrue ();
+            }
+        }
+    }
+})->with ([360, 760]);
+
+test ('the axis reaches the outliers, and the mean may lie among them', function (): void
+{
+    $chart   = new Chart ('Pay')->categories (['a'])->add (new BoxSeries ([new Box (1, 2, 3, 4, 5, mean: 9, outliers: [58])]));
+    $drawing = boxDrawing ($chart);
+
+    expect (shapesOf ($drawing, Circle::class, 'outlier') [0]->centre->x)->toBeLessThanOrEqual ($drawing->plot->right)
+        ->and (shapesOf ($drawing, Line::class, 'mean'))->toHaveCount (1);
+});
+
+test ('the tooltip lists the outliers in order', function (): void
+{
+    $rows = shapesOf (boxDrawing (boxes (new Box (20, 40, 50, 60, 80, mean: 51, outliers: [95, 10, 5]))), Rect::class, 'hit') [0]->hover->rows ?? [];
+
+    expect (array_column ($rows, 'name'))->toBe (['Outliers', 'Highest', 'Upper quartile', 'Median', 'Lower quartile', 'Lowest', 'Outliers', 'Mean'])
+        ->and ($rows [0]->value)->toBe ('95%')
+        ->and ($rows [6]->value)->toBe ('5%, 10%');
+});
+
 test ('null is a gap', function (): void
 {
     $drawing = boxDrawing (boxes (null, new Box (1, 2, 3, 4, 5)));
@@ -217,6 +280,7 @@ test ('wrong boxes are refused', function (Closure $make, string $message): void
     'the wrong order'  => [static fn (): Box => new Box (1, 3, 2, 4, 5), 'from the lowest to the highest'],
     'not a number'     => [static fn (): Box => new Box (1, 2, NAN, 4, 5), 'finite'],
     'a mean outside'   => [static fn (): Box => new Box (1, 2, 3, 4, 5, mean: 6), 'mean'],
+    'a wrong outlier'  => [static fn (): Box => new Box (1, 2, 3, 4, 5, outliers: [INF]), 'finite'],
     'four names'       => [static fn (): BoxSeries => new BoxSeries ([], ['a', 'b', 'c', 'd']), 'five names'],
     'another series'   => [static fn (): Chart => boxes (null)->add (new BarSeries ('n', [1])), 'cannot share'],
     'a reference line' => [static fn (): Chart => boxes (null)->reference (new ReferenceLine (50, 'Pass')), 'reference lines'],
@@ -224,5 +288,5 @@ test ('wrong boxes are refused', function (Closure $make, string $message): void
 
 test ('the sample of boxes', function (): void
 {
-    expectSample ('boxes', boxes (new Box (29, 64, 78, 87, 100, mean: 74.2, emphasis: true), new Box (31, 57, 68, 69, 87), null)->toSvg (new Size (760, 340)));
+    expectSample ('boxes', boxes (new Box (29, 64, 78, 87, 100, mean: 74.2, emphasis: true), new Box (31, 57, 68, 69, 87, outliers: [9, 27, 98]), null)->toSvg (new Size (760, 340)));
 });

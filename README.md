@@ -106,17 +106,18 @@ new Chart ('Marks in each class', ValueAxis::percentage ())
     ->categories (['Overall', 'Grade 11 A', 'Grade 11 B'])
     ->add (new BoxSeries ([
         new Box (29, 64, 78, 87, 100, mean: 74.2, emphasis: true),
-        new Box (33, 56, 60, 73, 78, mean: 62.5),
+        new Box (33, 56, 60, 73, 78, mean: 62.5, outliers: [12, 18, 97]),
         null,
     ]));
 ```
 
 A `Box` holds the lowest value, the lower quartile, the median, the upper quartile and the highest value, in that order.
 Its bar runs from the lowest value to the highest, and `Palette::BANDS` colours the quarters. `mean` is optional; it adds a
-dark line, which the key explains. `emphasis` makes the label bold. `null` is a gap.
+dark line. `outliers` is an array of values, in any order: those below the lowest value are red dots, those above the
+highest are green dots, and the rest are ignored. The key explains the line and the dots. `emphasis` makes the label bold. `null` is a gap.
 
-Work out the quartiles yourself, because there is more than one way to do it. A number inside a bar is left out where it
-has no room; the tooltip always has them all. `BoxSeries` takes other names for the tooltip and the key. The chart has one
+Work out the quartiles and outliers yourself, because there is more than one way to do it. A number of a bar is left out
+where it has no room; the tooltip always has them all, and the outliers. `BoxSeries` takes other names for the tooltip and the key. The chart has one
 box series and nothing else.
 
 ### Bars of different widths
