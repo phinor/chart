@@ -42,7 +42,7 @@ final readonly class CategoryLabels
      */
     public static function place (array $labels, array $x, float $slot, float $pictureWidth, float $maxHeight): self
     {
-        $rooms = array_map (static fn (float $at): float => max (0.0, min ($slot - 6, 2 * min ($at, $pictureWidth - $at) - 2)), $x);
+        $rooms = array_map (static fn (float $at): float => max (0.0, min ($slot - 6, 2 * min ($at, $pictureWidth - $at) - 2 * Frame::EDGE)), $x);
         foreach ([1, 2] as $count)
         {
             $lines = [];
@@ -93,7 +93,7 @@ final readonly class CategoryLabels
         {
             $text       = TextMeasure::fit ($label, self::SIZE, $pictureWidth / 2);
             $half       = TextMeasure::width ($text, self::SIZE) / 2;
-            $x [$index] = max ($half + 2, min ($pictureWidth - $half - 2, $x [$index]));
+            $x [$index] = max ($half + Frame::EDGE, min ($pictureWidth - $half - Frame::EDGE, $x [$index]));
             if ($index === count ($labels) - 1)
             {
                 while ($kept !== [] && $x [$index] - $half < $kept [count ($kept) - 1] ['end'] + self::BETWEEN)

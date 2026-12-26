@@ -14,6 +14,11 @@ use Phinor\Chart\Drawing\PlotArea;
 final readonly class Frame
 {
     /**
+     * The least distance between any label and the edge of the picture.
+     */
+    public const float EDGE = 8;
+
+    /**
      * @param non-empty-list<float> $ticks
      * @param list<float>           $x    The middle of each category.
      * @param float                 $slot The width each category has.

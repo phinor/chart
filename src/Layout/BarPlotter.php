@@ -33,6 +33,11 @@ final class BarPlotter
     private const int MAX_VALUES = 12;
 
     /**
+     * From the end of a bar up to its value.
+     */
+    private const float VALUE_GAP = 6;
+
+    /**
      * The height of the area that stands in for a bar too short to point at.
      */
     private const float LEAST_HIT = 8;
@@ -107,8 +112,8 @@ final class BarPlotter
      */
     public static function values (Chart $chart, array $plotted, Frame $frame): array
     {
-        $series = $plotted [0]->series ?? null;
-        if (count ($plotted) !== 1 || !$series instanceof BarSeries || $series->length () > self::MAX_VALUES)
+        $series = self::seriesWithValues ($plotted);
+        if ($series === null)
         {
             return [];
         }
@@ -129,6 +134,37 @@ final class BarPlotter
     }
 
     /**
+     * The space needed above the plot, so that the value of the highest bar clears the edge of the picture.
+     *
+     * @param list<Plotted> $plotted
+     */
+    public static function roomAbove (array $plotted): float
+    {
+        return self::seriesWithValues ($plotted) === null
+               ? 0
+               : self::roomForValue (self::VALUE_SIZE);
+    }
+
+    public static function roomForValue (float $size): float
+    {
+        return Frame::EDGE + $size + self::VALUE_GAP;
+    }
+
+    /**
+     * The only series of a chart, when it is one of a few bars, which have their values printed.
+     *
+     * @param list<Plotted> $plotted
+     */
+    private static function seriesWithValues (array $plotted): ?BarSeries
+    {
+        $series = $plotted [0]->series ?? null;
+
+        return count ($plotted) === 1 && $series instanceof BarSeries && $series->length () <= self::MAX_VALUES
+               ? $series
+               : null;
+    }
+
+    /**
      * A bar's value beyond its end, or inside the bar when a reference line would cross it.
      */
     public static function value (Chart $chart, Frame $frame, string $text, float $size, float $x, float $end, string $colour, bool $down = false): Text
@@ -145,14 +181,14 @@ final class BarPlotter
         $low = $down && $end + $size + 3 > $frame->plot->bottom;
         if ($low && abs ($frame->base () - $end) <= $size + 8)
         {
-            return new Text (new Point ($x, $frame->base () - 6), $text, $size, Palette::INK, Anchor::Middle, true, class: 'value');
+            return new Text (new Point ($x, $frame->base () - self::VALUE_GAP), $text, $size, Palette::INK, Anchor::Middle, true, class: 'value');
         }
         if (($crossed || $low) && abs ($frame->base () - $end) > $size + 8)
         {
             return new Text (new Point ($x, $down ? $end - 7 : $end + $size + 5), $text, $size, Palette::on ($colour), Anchor::Middle, true, class: 'value-inside');
         }
 
-        return new Text (new Point ($x, $down ? $end + $size + 3 : $end - 6), $text, $size, Palette::INK, Anchor::Middle, true, class: 'value');
+        return new Text (new Point ($x, $down ? $end + $size + 3 : $end - self::VALUE_GAP), $text, $size, Palette::INK, Anchor::Middle, true, class: 'value');
     }
 
     /**
