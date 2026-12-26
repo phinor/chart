@@ -23,6 +23,7 @@ use Phinor\Chart\Series\BarSeries;
 use Phinor\Chart\Series\HoverDetail;
 use Phinor\Chart\Series\LineSeries;
 use Phinor\Chart\Series\LineStyle;
+use Phinor\Chart\Series\ProportionSeries;
 use Phinor\Chart\Series\ScatterPoint;
 use Phinor\Chart\Series\ScatterSeries;
 use Phinor\Chart\Series\VariableBar;
@@ -124,6 +125,25 @@ $charts = [
     'bars'           => ['Bars', new Chart ('Symbols', $pupils)->categories (['7', '6', '5', '4', '3', '2', '1'], 'Symbol')->add (new BarSeries ('Pupils', [4, 11, 23, 31, 18, 7, 0]))],
     'grouped-bars'   => ['Grouped bars', $bars (false)],
     'stacked-bars'   => ['Stacked bars. The tooltip shows the whole range', $bars (true)->tooltip (Tooltip::WholeCategory)],
+    'horizontal'     => ['Horizontal bars, with room for long labels', new Chart ('Homework', new ValueAxis (title: 'Responses', whole: true))
+        ->categories (['I completed all the homework that was set', 'I completed most of the homework', 'I struggled to find the time because of sport', 'I did not understand the work well enough', 'No homework was set'])
+        ->add (new BarSeries ('Responses', [12, 30, 22, 5, 0]))
+        ->horizontal ()],
+    'horizontal-group' => ['Horizontal bars, grouped', new Chart ('Marks', ValueAxis::percentage ())->categories (array_keys ($subjects))->add (
+        new BarSeries ('June', array_map (static fn (array $marks): ?int => $marks [5], array_values ($subjects))),
+        new BarSeries ('November', array_map (static fn (array $marks): int => $marks [7], array_values ($subjects))),
+    )->horizontal ()],
+    'horizontal-stack' => ['Horizontal bars, stacked, above and below 0', new Chart ('Change', new ValueAxis (title: 'Pupils'))->categories (['Grade 8', 'Grade 9', 'Grade 10'])->add (
+        new BarSeries ('Joined', [14, 6, 3], stacked: true),
+        new BarSeries ('Returned', [2, 1, 0], stacked: true),
+        new BarSeries ('Left', [-4, -9, -2], stacked: true),
+    )->horizontal ()],
+    'proportion'     => ['Proportion bars', new Chart ('How the term went')
+        ->categories (['My workload was manageable', 'I felt supported by my department', 'Meetings were a good use of time', 'I knew what was expected of me', 'Nobody answered this'])
+        ->add (new ProportionSeries (['1', '2', '3', '4', '5'], [[4, 9, 20, 38, 29], [2, 6, 14, 41, 37], [24, 33, 22, 14, 7], [3, 8, 19, 43, 27], [0, 0, 0, 0, 0]]))],
+    'proportion-many' => ['Proportion bars with eleven parts', new Chart ('Would you recommend us?')
+        ->categories (['Parents', 'Pupils'])
+        ->add (new ProportionSeries (array_map (strval (...), range (0, 10)), [[1, 0, 2, 3, 4, 9, 12, 20, 31, 28, 25], [4, 3, 2, 6, 9, 14, 11, 13, 9, 5, 200]]))],
     'combination'    => ['Bars and a line', new Chart ('Against the grade', ValueAxis::percentage ())->categories (array_keys ($subjects))->add (
         new BarSeries ('Pupil', array_map (static fn (array $marks): int => $marks [7], array_values ($subjects))),
         new LineSeries ('Grade average', [62, 58, 60, 59, 66, 64, 78, 57]),

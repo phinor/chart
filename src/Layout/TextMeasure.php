@@ -58,6 +58,66 @@ final class TextMeasure
     }
 
     /**
+     * The text broken into lines that fit, at spaces where it can be. What does not fit in the last line is left out,
+     * with an ellipsis in its place.
+     *
+     * @return non-empty-list<string>
+     */
+    public static function lines (string $text, float $size, float $room, int $most): array
+    {
+        $out = [''];
+        foreach (explode (' ', mb_scrub ($text, 'UTF-8')) as $word)
+        {
+            $last = array_key_last ($out);
+            $long = $out [$last] === ''
+                    ? $word
+                    : $out [$last] . ' ' . $word;
+            if (self::width ($long, $size) <= $room)
+            {
+                $out [$last] = $long;
+                continue;
+            }
+
+            foreach (self::pieces ($word, $size, $room) as $piece)
+            {
+                $out [] = $piece;
+            }
+        }
+        if ($out [0] === '' && count ($out) > 1)
+        {
+            array_shift ($out);
+        }
+
+        return count ($out) <= $most
+               ? $out
+               : [...array_slice ($out, 0, $most - 1), self::fit (implode (' ', array_slice ($out, $most - 1)), $size, $room)];
+    }
+
+    /**
+     * A word cut into pieces that fit. Each has at least one character.
+     *
+     * @return non-empty-list<string>
+     */
+    private static function pieces (string $word, float $size, float $room): array
+    {
+        $out = [''];
+        foreach (mb_str_split ($word, 1, 'UTF-8') as $character)
+        {
+            $last = array_key_last ($out);
+            if ($out [$last] === '' || self::width ($out [$last] . $character, $size) <= $room)
+            {
+                $out [$last] .= $character;
+            }
+            else
+            {
+                $out [] = $character;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * The text broken at spaces into lines that fit, or null when it needs more lines or a word is too wide.
      *
      * @return non-empty-list<string>|null

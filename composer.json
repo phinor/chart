@@ -1,6 +1,6 @@
 {
     "name": "phinor/chart",
-    "description": "Draws line, area, bar, combination, variable-width bar and scatter charts as SVG or PNG",
+    "description": "Draws line, area, bar, horizontal bar, proportion bar, combination, variable-width bar and scatter charts as SVG or PNG",
     "type": "library",
     "license": "MIT",
     "keywords": ["chart", "graph", "svg", "png"],

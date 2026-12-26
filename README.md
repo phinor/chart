@@ -1,6 +1,6 @@
 # phinor/chart
 
-Draws line, area, bar, combination, variable-width bar and scatter charts in PHP. One description of a chart gives:
+Draws line, area, bar, horizontal bar, proportion bar, combination, variable-width bar and scatter charts in PHP. One description of a chart gives:
 
 - SVG for a web page, with tooltips and a second drawing for narrow screens
 - SVG for print, which mPDF and wkhtmltopdf both draw correctly
@@ -73,6 +73,31 @@ new Chart ('Against the average', new ValueAxis (title: 'Pupils', whole: true))
 ```
 
 Several bar series stand side by side. Add `stacked: true` to each to put them on top of each other.
+
+### Horizontal bars
+
+```php
+(new Chart ('Homework', new ValueAxis (title: 'Responses', whole: true)))
+    ->categories (['I completed all of it', 'I struggled to find the time because of sport'])
+    ->add (new BarSeries ('Responses', [12, 22]))
+    ->horizontal ();
+```
+
+Lay bars on their side when the labels are long. A long label goes over several lines. Grouped and stacked bars work too.
+The picture is as high as its rows need, whatever height is asked for. A horizontal chart has only bars, and no reference
+lines.
+
+### Proportion bars
+
+```php
+(new Chart ('How the term went'))
+    ->categories (['My workload was manageable', 'I felt supported'])
+    ->add (new ProportionSeries (['1', '2', '3', '4', '5'], [[4, 9, 20, 38, 29], [2, 6, 14, 41, 37]]));
+```
+
+Each category has a bar of the full width, divided by the share of each part. Give the counts; the chart works out the
+percentages. The parts are in order, and their colours run from light to dark. There can be up to 11. The chart has one
+proportion series and nothing else.
 
 ### Bars of different widths
 

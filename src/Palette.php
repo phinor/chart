@@ -16,6 +16,11 @@ final class Palette
      */
     public const array BANDS = ['#f4b6b1', '#fbd3a8', '#faedab', '#bfe2c1'];
 
+    /**
+     * The series blue from light to dark, for parts that have an order.
+     */
+    public const array STEPS = ['#bcd8f9', '#a3c8f6', '#8ab9f2', '#71a9ed', '#5899e9', '#3c88e4', '#2478d8', '#2069c1', '#1c5bab', '#184d95', '#143f7f'];
+
     public const string INK = '#191919';
 
     public const string MUTED = '#5f6368';
@@ -31,6 +36,20 @@ final class Palette
     public static function series (int $index): string
     {
         return self::SERIES [$index % count (self::SERIES)];
+    }
+
+    /**
+     * As many steps as there are parts, spread evenly from light to dark.
+     *
+     * @return list<string>
+     */
+    public static function steps (int $count): array
+    {
+        $last = count (self::STEPS) - 1;
+
+        return $count < 2
+               ? [self::STEPS [intdiv ($last, 2)]]
+               : array_map (static fn (int $index): string => self::STEPS [(int) round ($index * $last / ($count - 1))], range (0, $count - 1));
     }
 
     /**
@@ -52,7 +71,7 @@ final class Palette
             return $names [$hex];
         }
 
-        foreach (['series' => self::SERIES, 'band' => self::BANDS] as $name => $colours)
+        foreach (['series' => self::SERIES, 'band' => self::BANDS, 'step' => self::STEPS] as $name => $colours)
         {
             $index = array_search ($hex, $colours, true);
             if ($index !== false)

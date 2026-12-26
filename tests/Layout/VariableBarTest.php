@@ -37,12 +37,6 @@ function calculationChart (): Chart
         ->reference (new ReferenceLine (71.7, 'Final 71.7'));
 }
 
-/** @return list<string> */
-function textsOf (Drawing $drawing, string $class): array
-{
-    return array_map (static fn (Text $text): string => $text->text, shapesOf ($drawing, Text::class, $class));
-}
-
 it ('makes widths follow shares', function (): void
 {
     $drawing = drawVariable (new BarBracket ('', [markBar ('a', 50, 25), markBar ('b', 50, 75)]));
